@@ -29,3 +29,16 @@ SELECT pg_temp.ok(briofold_api_payment_finish('bkash_api','TR0011A','Completed',
 SELECT pg_temp.ok(pg_temp.err($q$SELECT briofold_api_payment_finish('bkash_api','NOPE','Completed',1,NULL)$q$)='P7204','unknown payment');
 SELECT pg_temp.ok(jsonb_array_length(briofold_checkout_gateways(md5('api-tok')||md5('api-tok2'))->'apis')=0,'paid checkout offers no API');
 SELECT 'api gateway 0285: all checks passed' AS result;
+-- 0286 Nagad API
+CREATE TEMP TABLE ng AS SELECT briofold_gateway_save('aaaaaaaa-0000-4000-8000-000000000001','live',NULL,'{"provider":"nagad_api","type":"api"}',NULL) j;
+SELECT pg_temp.ok(briofold_gateway_api_provider('aaaaaaaa-0000-4000-8000-000000000001','live',(SELECT (j->>'id')::uuid FROM ng))='nagad_api','provider lookup');
+SELECT pg_temp.ok(briofold_gateway_api_provider('aaaaaaaa-0000-4000-8000-000000000001','live',(SELECT gateway_id FROM briofold_gateway_accounts LIMIT 1)) IS NULL,'wallet gateway is not an API gateway');
+SELECT pg_temp.ok(briofold_gateway_api_provider('aaaaaaaa-0000-4000-8000-000000000001','sandbox',(SELECT (j->>'id')::uuid FROM ng)) IS NULL,'other realm sees nothing');
+INSERT INTO payment_intents(id,merchant_reference,amount_minor,expires_at) VALUES(md5('ng-int')::uuid,'NG-1',50000,now()+interval '1 hour');
+INSERT INTO pg05_checkout_tokens VALUES(md5('ng-tok')||md5('ng-tok2'),'aaaaaaaa-0000-4000-8000-000000000001','live',md5('ng-int')::uuid);
+UPDATE ng SET j=briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,decode(repeat('cd',60),'hex'),false);
+SELECT pg_temp.ok((SELECT count(*) FROM jsonb_array_elements(briofold_checkout_gateways(md5('ng-tok')||md5('ng-tok2'))->'apis') x WHERE x->>'provider'='nagad_api')=1,'Nagad offered');
+SELECT briofold_api_payment_start(md5('ng-tok')||md5('ng-tok2'),(SELECT (j->>'id')::uuid FROM ng),'NGREF0001',50000);
+SELECT pg_temp.ok(briofold_api_payment_finish('nagad_api','NGREF0001','Completed',50000,NULL)->>'result'='completed','Nagad completed');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('ng-int')::uuid)='completed','Nagad checkout paid');
+SELECT 'nagad api 0286: all checks passed' AS result;

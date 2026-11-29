@@ -82,6 +82,8 @@ function CopyValue({value,bn}:{value:string;bn:boolean}){
  return <span className={styles.copy}>{value}<button type="button" onClick={()=>void navigator.clipboard.writeText(value).then(()=>setDone(true)).catch(()=>{})}>{done?(bn?"কপি হয়েছে":"Copied"):(bn?"কপি":"Copy")}</button></span>;
 }
 
+const apiName=(provider:string)=>provider==="nagad_api"?"Nagad":"bKash";
+
 // Phase 11a: API gateways (bKash Tokenized Checkout). The customer pays on bKash's own page and comes back
 // here; the checkout shows paid only after the API has executed it and the amount matched.
 export function GatewayApiPay({data,bn,look:skin,token}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin;token:string}){
@@ -101,9 +103,9 @@ export function GatewayApiPay({data,bn,look:skin,token}:{data:CheckoutGateways|n
   {apis.map(a=><div key={a.gateway_id}>
    <Lines lines={a.lines} bn={bn}/>
    <button type="button" className={styles.bankToggle} disabled={busy!==null} onClick={()=>void start(a.gateway_id)}>
-    {busy===a.gateway_id?(bn?"bKash খোলা হচ্ছে…":"Opening bKash…"):(bn?"bKash দিয়ে সরাসরি পরিশোধ":"Pay directly with bKash")}
+    {busy===a.gateway_id?(bn?apiName(a.provider)+" খোলা হচ্ছে…":"Opening "+apiName(a.provider)+"…"):(bn?apiName(a.provider)+" দিয়ে সরাসরি পরিশোধ":"Pay directly with "+apiName(a.provider))}
    </button></div>)}
-  <p className={styles.tip}>{bn?"bKash-এর পেজে পিন দিয়ে পরিশোধ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Pay with your PIN on the bKash page. You will come back here when it is done."}</p>
-  {error&&<p className={styles.warn} role="alert">{bn?"এখন bKash খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন বা অন্য মাধ্যম বেছে নিন।":"bKash could not be opened right now. Try again shortly or choose another way to pay."}</p>}
+  <p className={styles.tip}>{bn?"খোলা পেজে পিন দিয়ে পরিশোধ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Pay with your PIN on the page that opens. You will come back here when it is done."}</p>
+  {error&&<p className={styles.warn} role="alert">{bn?"এখন পেমেন্ট পেজ খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন বা অন্য মাধ্যম বেছে নিন।":"The payment page could not be opened right now. Try again shortly or choose another way to pay."}</p>}
  </div>;
 }
