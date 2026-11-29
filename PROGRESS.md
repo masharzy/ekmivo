@@ -808,3 +808,22 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   cleared), Go `TestCleanQRImage`, contract tests. Applied on the Neon copy of live (no QR rows).
 - Phase 6 is now complete except: SMS Data does not mark SMS held by a Pending case (small, open), live
   screenshots wait for sandbox with the flag on.
+
+## Payment automation Phase 7a: every MFS provider on the server — 2026-11-29 (same flag)
+- Owner decisions 2026-11-29: turn the other wallets on when the PipraPay templates pass; compare sender
+  names without case for now (exact spelling known only for a few); merge the 8 logos (#238, taken into this
+  PR because #238 conflicted on PROGRESS.md).
+- Done (Go, all behind BRIOFOLD_PAYMENT_GATEWAYS_ENABLED; flag off = exactly the old three):
+  `mfs_providers.go` sender table (26 senders incl. Rocket 16216/01190016216/09666777777, OK Wallet 16269,
+  "IslamiBank" for CellFin and mCash), phone forward list, ingest sender check, one flex rule per sender
+  (CellFin/mCash told apart by their name in the text), wider amount words (Tk:, Tk., BDT, Taka), 13 wallets in
+  TrxID HMACs, transaction lookup and checkout method checks; `deviceevidence.ValidMethod`.
+- `0282_all_mfs_providers.sql`: method checks on accounts, attempts and receipts widened to the 13 wallets;
+  the 10 functions that listed the three now read `briofold_mfs_methods()` (checked text replace;
+  pg05_create_intent keeps its default three); TrxID refs up to 40.
+- Evidence: Go `TestProviderFlexRulesReadPipraPayTemplates` (Upay, Tap, CellFin, OK Wallet, mCash, Pathao Pay,
+  Rocket short code: exactly one rule each, right wallet and amount), outgoing/OTP rejected, flag-off
+  unchanged; `all-mfs-providers-test.sql`. Applied on the Neon copy of live: no function still lists the
+  three, checkout states unchanged.
+- Not yet: iPay, TeleCash, TallyPay, DGEPay have no public template, so their rules are untested guesses
+  (same flex rule); the web checkout and dashboard still show only bKash/Nagad/Rocket tiles (Phase 7b).

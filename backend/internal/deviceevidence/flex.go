@@ -66,7 +66,7 @@ func (r ParserRule) validateFlex() error {
 	if len(r.Incoming) == 0 || len(r.Incoming) > 1024 || len(r.Reject) > 1024 {
 		return errors.New("flex rule bounds")
 	}
-	if r.ID == "" || r.Version < 1 || r.Source == "" || (r.Method != "bkash" && r.Method != "nagad" && r.Method != "rocket" && r.Method != "bank" && r.Method != "other") {
+	if r.ID == "" || r.Version < 1 || r.Source == "" || !ValidMethod(r.Method) {
 		return errors.New("invalid parser rule")
 	}
 	if _, e := regexp.Compile("(?i)" + r.Incoming); e != nil {

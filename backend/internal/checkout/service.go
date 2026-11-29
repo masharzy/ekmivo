@@ -949,7 +949,7 @@ func (s *Service) HandlePublic(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payer, ok := NormalizePayer(body.Payer)
-		if !ok || !((body.Method == "bkash") || (body.Method == "nagad") || (body.Method == "rocket")) {
+		if !ok || !isMFSMethod(body.Method) {
 			fail(w, 422, "INVALID_PAYER_OR_METHOD")
 			return
 		}
@@ -1150,7 +1150,7 @@ func (s *Service) publicResult(w http.ResponseWriter, r *http.Request, raw []byt
 				}
 			}
 		}
-		for _, method := range []string{"bkash", "nagad", "rocket", "bank", "other"} {
+		for _, method := range append(mfsMethods(), "bank", "other") {
 			if available[method] && (!isSaaS || readyMethods[method]) {
 				list = append(list, method)
 			}

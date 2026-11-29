@@ -28,11 +28,17 @@ func logPhoneIngestFailure(stage string, err error) {
 // The phone is an evidence forwarder, not a receiving-account or payment authority.
 // These narrowly scoped sender labels are collection hints, NOT trusted receipt parsers.
 func paymentSMSSource(sender, body string) bool {
- switch strings.ToLower(strings.TrimSpace(sender)) {
- case "bkash", "nagad", "rocket":
- default: return false
- }
+ if len(senderProviders(sender))==0 { return false }
  normalized:=strings.ToLower(strings.TrimSpace(body))
+ if paymentGatewaysEnabled() {
+  // Phase 7: the other wallets write amounts as "Tk:", "Tk.", "BDT" or "Taka".
+  return len(normalized)>=22 && len(normalized)<=6000 &&
+   (strings.Contains(normalized,"received")||strings.Contains(normalized,"cash in")) &&
+   (strings.Contains(normalized,"tk")||strings.Contains(normalized,"bdt")||strings.Contains(normalized,"taka")||strings.Contains(normalized,"amount")) &&
+   (strings.Contains(normalized,"from")||strings.Contains(normalized,"sender")||
+    strings.Contains(normalized,"trx")||strings.Contains(normalized,"txn")||strings.Contains(normalized,"txid")||
+    strings.Contains(normalized,"uddokta"))
+ }
  // No wildcard forwarding: OTPs, sign-in codes and unrelated personal SMS
  // from the same originatingAddress must not be uploaded.
  return len(normalized)>=22 && len(normalized)<=6000 &&
@@ -67,8 +73,8 @@ func (s *Service) handlePhoneForward(w http.ResponseWriter,r *http.Request,raw [
  if pool==nil{log.Printf("phone-ingest stage=realm_pool_unavailable");fail(w,503,"SOURCE_UNAVAILABLE");return}
  // Recheck allowed receiving method on the SERVER, not only the Android
  // configuration cache; signing a sender label is not authorization alone.
- senderMethod:=strings.ToLower(strings.TrimSpace(event.Source))
- if senderMethod!="bkash"&&senderMethod!="nagad"&&senderMethod!="rocket"{
+ senders:=senderProviders(event.Source)
+ if len(senders)==0{
   fail(w,422,"SOURCE_NOT_CONFIGURED");return
  }
  // The approved provider receipt is forwarded irrespective of SIM or displayed
@@ -101,7 +107,9 @@ func (s *Service) handlePhoneForward(w http.ResponseWriter,r *http.Request,raw [
  var amount,original,precision,method,version any
  // A parsed provider can be classified for audit without claiming an account.
  // Only an immutable unique payment attempt may set receiving/verification fields.
- if parsed!=nil && parseMethod==senderMethod {
+ senderOK:=false
+ for _,m:=range senders{senderOK=senderOK||m==parseMethod}
+ if parsed!=nil && senderOK {
   method=parsed.Method
   payerIdentity:=deviceevidence.Identity(s.PayerKey,parsed.Payer)
   var candidate *string
