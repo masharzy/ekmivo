@@ -134,3 +134,13 @@ export function GatewayForeignNotes({data,bn,look:skin,proof}:{data:CheckoutGate
   {proof}</>}
  </div>;
 }
+
+// Phase 12d: the shop's questions and answers under the payment form. Only while the gateway feature is on
+// (data !== null means Go answered the gateways request) and the shop added some.
+export function CheckoutFaq({data,faq,bn,look:skin}:{data:CheckoutGateways|null;faq:{q:string;a:string}[]|undefined;bn:boolean;look:NotesSkin}){
+ if(!data||!faq?.length)return null;
+ return <div className={styles.notes} data-skin={skin} data-testid="checkout-faq">
+  <p className={styles.tip}><b>{bn?"সাধারণ প্রশ্ন":"Questions"}</b></p>
+  {faq.map((x,i)=><details key={i}><summary>{x.q}</summary><p className={styles.tip} style={{whiteSpace:"pre-line"}}>{x.a}</p></details>)}
+ </div>;
+}
