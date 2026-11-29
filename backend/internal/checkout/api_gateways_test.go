@@ -24,6 +24,9 @@ func TestAPICredentialsSealedPerGateway(t *testing.T) {
 	if _, sb, ok := validAPICredentials("sslcommerz_api", []byte(`{"store_id":"shop1","store_password":"pw","sandbox":true}`)); !ok || !sb {
 		t.Fatal("valid SSLCommerz credentials refused")
 	}
+	if _, _, ok := validAPICredentials("paystation_api", []byte(`{"merchant_id":"104-1","password":"pw"}`)); !ok {
+		t.Fatal("valid PayStation credentials refused")
+	}
 	if _, _, ok := validAPICredentials("bkash", []byte(`{}`)); ok {
 		t.Fatal("wallet provider accepted as API")
 	}
@@ -84,5 +87,14 @@ func TestSSLCommerzReturnWhileFlagOff(t *testing.T) {
 	}
 	if sslTranPattern.MatchString("BF0123") || !sslTranPattern.MatchString("BF0123456789abcdef01") {
 		t.Fatal("transaction id pattern")
+	}
+}
+
+func TestPayStationCallbackWhileFlagOff(t *testing.T) {
+	t.Setenv("BRIOFOLD_PAYMENT_GATEWAYS_ENABLED", "false")
+	rec := httptest.NewRecorder()
+	(&Service{}).HandlePayStationCallback(rec, httptest.NewRequest("GET", "/v1/public/api-gateways/paystation/callback/x/y/z", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != publicWebBase() {
+		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }

@@ -238,6 +238,7 @@ function GatewayQR({g,src,bn,canManage,busy,run}:{g:Gateway;src:string;bn:boolea
 const apiFields:Record<string,{key:string;en:string;bn:string;secret?:boolean;long?:boolean}[]>={
  bkash_api:[{key:"username",en:"Username",bn:"Username"},{key:"password",en:"Password",bn:"Password",secret:true},
   {key:"app_key",en:"App key",bn:"App key"},{key:"app_secret",en:"App secret",bn:"App secret",secret:true}],
+ paystation_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"password",en:"Password",bn:"Password",secret:true}],
  sslcommerz_api:[{key:"store_id",en:"Store ID",bn:"Store ID"},{key:"store_password",en:"Store password",bn:"Store password",secret:true}],
  nagad_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"merchant_number",en:"Merchant number",bn:"Merchant নম্বর"},
   {key:"private_key",en:"Merchant private key",bn:"Merchant private key",secret:true,long:true},{key:"nagad_public_key",en:"Nagad public key",bn:"Nagad public key",long:true}]};
@@ -245,7 +246,7 @@ function GatewayApi({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canMana
  call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
  const t=(en:string,b:string)=>bn?b:en;
  const fields=apiFields[g.provider]??[];
- const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":"bKash";
+ const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":g.provider==="paystation_api"?"PayStation":"bKash";
  const empty=Object.fromEntries(fields.map(f=>[f.key,""])) as Record<string,string>;
  const [f,setF]=useState(empty),[sandbox,setSandbox]=useState(g.api?.sandbox??true);
  const ro=!canManage||busy;

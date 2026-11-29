@@ -866,6 +866,13 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11d: PayStation — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+- Done: migration `0288_paystation_api.sql` (provider `paystation_api`, same 0285 money rule). Go `backend/internal/paystationapi` (initiate-payment, transaction-status by invoice, as published at paystation.com.bd/documentation, read 2026-11-29), `checkout/paystation.go`: start records our invoice before opening PayStation's page; the callback carries the invoice in its path, so PayStation's own parameters are not needed or trusted; status success + exact amount → paid, failed → failed, processing/refund → untouched. The shop pays PayStation's charge (`pay_with_charge` 0).
+- Web: Merchant ID / Password fields (write-only), start route follows `*.paystation.com.bd`.
+- Evidence: `paystationapi/client_test.go` against a fake PayStation (ran locally, pass), SQL suite 0272–0288 twice, Go handler test (flag off), contract test. Applied on the Neon test branch.
+- Open: callback method (GET or POST) not stated by PayStation, both are routed. Placeholder customer fields as with SSLCommerz. Needs PayStation sandbox merchant.
+- Not started: Upay API, DgePay API, Eastern Bank API — their merchant API documents are not public (searched); need the documents from the providers.
+
 ## Payment automation Phase 11c: SSLCommerz — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 - Done: migration `0287_sslcommerz_api.sql` (provider `sslcommerz_api`, same 0285 money rule). Go `backend/internal/sslcommerzapi` (session, validate by val_id, find by tran_id), `checkout/sslcommerz.go`: start records the attempt before opening the hosted page; `POST /v1/public/api-gateways/sslcommerz/{success|fail|cancel}/{token}/{gatewayID}` validates with SSLCommerz (posted fields not trusted) and returns the customer with 303. Paid = VALID/VALIDATED, BDT, exact amount. Risk-flagged (risk_level 1) payments leave the checkout open for the shop to decide in SSLCommerz. Declined attempts are marked failed; the customer can try again.
 - Web: Store ID / Store password fields (write-only), checkout note that SSLCommerz takes cards, banks and wallets, start route follows `*.sslcommerz.com`.
