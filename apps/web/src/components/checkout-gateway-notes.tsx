@@ -81,3 +81,29 @@ function CopyValue({value,bn}:{value:string;bn:boolean}){
  const [done,setDone]=useState(false);
  return <span className={styles.copy}>{value}<button type="button" onClick={()=>void navigator.clipboard.writeText(value).then(()=>setDone(true)).catch(()=>{})}>{done?(bn?"কপি হয়েছে":"Copied"):(bn?"কপি":"Copy")}</button></span>;
 }
+
+// Phase 11a: API gateways (bKash Tokenized Checkout). The customer pays on bKash's own page and comes back
+// here; the checkout shows paid only after the API has executed it and the amount matched.
+export function GatewayApiPay({data,bn,look:skin,token}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin;token:string}){
+ const apis=data?.apis??[];
+ const [busy,setBusy]=useState<string|null>(null),[error,setError]=useState(false);
+ if(!apis.length)return null;
+ const start=async(id:string)=>{
+  setBusy(id);setError(false);
+  try{
+   const r=await fetch("/api/checkout/"+token+"/api/"+id,{method:"POST",cache:"no-store"});
+   const j=await r.json().catch(()=>null) as {redirect_url?:string}|null;
+   if(r.ok&&j?.redirect_url){window.location.assign(j.redirect_url);return}
+  }catch{/* shown below */}
+  setError(true);setBusy(null);
+ };
+ return <div className={styles.notes} data-skin={skin} data-testid="checkout-api-pay">
+  {apis.map(a=><div key={a.gateway_id}>
+   <Lines lines={a.lines} bn={bn}/>
+   <button type="button" className={styles.bankToggle} disabled={busy!==null} onClick={()=>void start(a.gateway_id)}>
+    {busy===a.gateway_id?(bn?"bKash খোলা হচ্ছে…":"Opening bKash…"):(bn?"bKash দিয়ে সরাসরি পরিশোধ":"Pay directly with bKash")}
+   </button></div>)}
+  <p className={styles.tip}>{bn?"bKash-এর পেজে পিন দিয়ে পরিশোধ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Pay with your PIN on the bKash page. You will come back here when it is done."}</p>
+  {error&&<p className={styles.warn} role="alert">{bn?"এখন bKash খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন বা অন্য মাধ্যম বেছে নিন।":"bKash could not be opened right now. Try again shortly or choose another way to pay."}</p>}
+ </div>;
+}

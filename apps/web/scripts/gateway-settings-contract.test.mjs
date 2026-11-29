@@ -80,7 +80,7 @@ test("bank gateways: account tab, receipt flow on the checkout",()=>{
  assert.match(page,/gateways\/\$\{g\.id\}\/bank/);
  assert.match(notes,/export function GatewayBankNotes/);
  assert.match(notes,/\{proof\}/,"receipt upload comes with the bank details");
- assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank\)/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank(\|api)?\)/);
 });
 
 test("balance chain: gateway setting and warnings list behind the flags",()=>{
@@ -88,4 +88,16 @@ test("balance chain: gateway setting and warnings list behind the flags",()=>{
  assert.match(page,/<option value="pending">\{t\("Send to Pending"/);
  assert.match(pending,/\/balance-warnings\?environment=/);
  assert.match(web("app/api/go/[...path]/route.ts"),/\|balance-warnings\)/);
+});
+
+test("API gateways: write-only credentials, bKash start on the checkout",()=>{
+ const page=web("components/payment-gateways-settings.tsx"),notes=web("components/checkout-gateway-notes.tsx");
+ assert.match(page,/\["api",t\("API credentials"/);
+ assert.match(page,/gateways\/\$\{g\.id\}\/api/);
+ assert.match(page,/type=\{secret\?"password":"text"\}/,"secrets are masked");
+ assert.doesNotMatch(page,/g\.api\??\.(password|app_secret)/,"secrets never read back");
+ assert.match(notes,/export function GatewayApiPay/);
+ const start=web("app/api/checkout/[token]/api/[gateway]/route.ts");
+ assert.match(start,/bka\\\.sh/,"only bKash pages are followed");
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api\)/);
 });

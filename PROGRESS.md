@@ -866,6 +866,14 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11a: bKash API Checkout — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner decision 2026-11-29: Phase 11 starts with bKash API Checkout (Tokenized).
+- Done: migration `0285_api_gateways.sql` (provider `bkash_api`, kind `api`; `briofold_gateway_api` holds AES-GCM sealed merchant credentials, bound to workspace|realm|gateway, key only on the API server; `briofold_api_payments` one row per bKash paymentID; `briofold_api_payment_finish` confirms the checkout (proof `approved`, reason `api_bkash_api`) only for status Completed AND the exact payable amount, once; less money, failed, or paid twice never touch the checkout; checkout data gains `apis`, gateway JSON gains `api` = configured/sandbox only, never the secrets).
+- Go: `backend/internal/bkashapi` (token grant, create, execute, query), `deviceevidence.Decrypt`, `checkout/api_gateways.go`: dashboard `POST /gateways/{id}/api`, public `POST /v1/public/checkout/{token}/api/{gatewayID}` → bKash page, `GET /v1/public/api-gateways/bkash/callback` → execute (query on lost answer) → back to the checkout page. Env `BRIOFOLD_PUBLIC_API_URL`/`BRIOFOLD_PUBLIC_WEB_URL` (https only, defaults api.briofold.tech / briofold.tech).
+- Web: dashboard "API credentials" tab (write-only, masked), checkout "Pay directly with bKash" in all three layouts, Next route only follows `*.bka.sh` https pages.
+- Evidence: `tools/testing/sql/api-gateway-test.sql` (whole suite 0272–0285 applied twice, all pass), Go tests `bkashapi/client_test.go` (fake bKash server), `checkout/api_gateways_test.go` (sealing bound per gateway/realm, flag off = 404), contract test in `gateway-settings-contract.test.mjs`. Applied on Neon test branch `br-muddy-rain-aodo1nhv`.
+- Not done / open: no real bKash call yet — needs the shop's bKash sandbox credentials (username, password, app key, app secret) and the VPS to reach bka.sh; no screenshots (flag off, needs a running API). Refund via API not built. VPS proxy must pass `/v1/public/api-gateways/*`.
+
 ## Payment automation Phase 10a: balance chain against fake SMS — 2026-11-29 (flag BRIOFOLD_BALANCE_CHAIN_ENABLED, off)
 - Owner 2026-11-29: every wallet SMS (received, cash out, payment) shows the balance, so track the chain.
 - Done: `deviceevidence.ReadBalance`; the phone path stores each receipt's balance (with its amount) and, for

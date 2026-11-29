@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/masharzy/briofold/backend/internal/bkashapi"
 )
 
 // Payment gateways, Phase 1 of payment automation (owner decision 2026-11-26).
@@ -56,6 +58,8 @@ type gatewayChange struct {
 	Gateway   json.RawMessage `json:"gateway"`
 	Reference string          `json:"reference"`
 	Bank      json.RawMessage `json:"bank"`
+	// Credentials: API gateway merchant credentials (Phase 11a); JSON null clears them.
+	Credentials json.RawMessage `json:"credentials"`
 }
 
 func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +170,21 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_save($1::uuid,$2,NULL,$3::jsonb,NULL)", ws, realm, gateway).Scan(&raw)
 		case r.Method == "PATCH" && id != "" && action == "":
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_save($1::uuid,$2,$3::uuid,$4::jsonb,$5)", ws, realm, id, gateway, body.Version).Scan(&raw)
+		case r.Method == "POST" && id != "" && action == "api":
+			var sealed any
+			sandbox := true
+			if len(body.Credentials) > 0 && string(body.Credentials) != "null" {
+				var c bkashapi.Credentials
+				if json.Unmarshal(body.Credentials, &c) != nil || !c.Valid() {
+					return errGatewayInput
+				}
+				out, err := s.sealAPICredentials(ws, realm, id, c)
+				if err != nil {
+					return err
+				}
+				sealed, sandbox = out, c.Sandbox
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_gateway_api_set($1::uuid,$2,$3::uuid,$4::bytea,$5)", ws, realm, id, sealed, sandbox).Scan(&raw)
 		case r.Method == "POST" && id != "" && action == "bank":
 			if len(body.Bank) == 0 || len(body.Bank) > 2048 {
 				return errGatewayInput
