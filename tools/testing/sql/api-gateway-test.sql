@@ -55,3 +55,13 @@ SELECT briofold_api_payment_start(md5('sc-tok')||md5('sc-tok2'),(SELECT (j->>'id
 SELECT pg_temp.ok(briofold_api_payment_finish('sslcommerz_api','BF0123456789abcdef02','Completed',75000,repeat('a',64))->>'result'='completed','second try paid');
 SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('sc-int')::uuid)='completed','SSLCommerz checkout paid');
 SELECT 'sslcommerz 0287: all checks passed' AS result;
+-- 0288 PayStation
+CREATE TEMP TABLE ps AS SELECT briofold_gateway_save('aaaaaaaa-0000-4000-8000-000000000001','live',NULL,'{"provider":"paystation_api","type":"api"}',NULL) j;
+SELECT pg_temp.ok(briofold_gateway_api_provider('aaaaaaaa-0000-4000-8000-000000000001','live',(SELECT (j->>'id')::uuid FROM ps))='paystation_api','PayStation is an API gateway');
+INSERT INTO payment_intents(id,merchant_reference,amount_minor,expires_at) VALUES(md5('ps-int')::uuid,'PS-1',120000,now()+interval '1 hour');
+INSERT INTO pg05_checkout_tokens VALUES(md5('ps-tok')||md5('ps-tok2'),'aaaaaaaa-0000-4000-8000-000000000001','live',md5('ps-int')::uuid);
+UPDATE ps SET j=briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,decode(repeat('ab',50),'hex'),true);
+SELECT briofold_api_payment_start(md5('ps-tok')||md5('ps-tok2'),(SELECT (j->>'id')::uuid FROM ps),'BFaaaaaaaaaaaaaaaaaa',120000);
+SELECT pg_temp.ok(briofold_api_payment_finish('paystation_api','BFaaaaaaaaaaaaaaaaaa','Completed',120000,NULL)->>'result'='completed','PayStation paid');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('ps-int')::uuid)='completed','PayStation checkout paid');
+SELECT 'paystation 0288: all checks passed' AS result;
