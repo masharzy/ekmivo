@@ -11,7 +11,9 @@ export type CheckoutAttempt=CheckoutLines&{account_id:string;method:string;type:
 export type CheckoutBank={gateway_id:string;display_name:string;lines:CheckoutLines;
  bank:{bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string}};
 // Phase 11a API gateways (bKash Tokenized Checkout): the customer pays on the provider's page.
-export type CheckoutApi={gateway_id:string;provider:string;display_name:string;lines:CheckoutLines};
+export type CheckoutApi={gateway_id:string;provider:string;display_name:string;lines:CheckoutLines;
+ // Phase 11f: Stripe/PayPal charge in USD at the shop's rate; Taka providers have BDT and the payable.
+ currency:string;provider_amount:number};
 // Phase 11e foreign-currency / crypto gateways paid by hand (the shop's own rate; receipt, the shop confirms).
 export type CheckoutForeign={gateway_id:string;provider:string;display_name:string;has_qr:boolean;currency:string;decimals:number;
  foreign_minor:number;account:{account_id:string;network:string;note:string};lines:CheckoutLines};
@@ -55,8 +57,11 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
  const apis:CheckoutApi[]=[];
  for(const raw of Array.isArray(o.apis)?o.apis:[]){
   const x=raw as Record<string,unknown>,l=lines(x?.lines);
-  if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api","paystation_api"].includes(x.provider as string))continue;
-  apis.push({gateway_id:x.gateway_id,provider:x.provider as string,display_name:text(x.display_name)||"",lines:l});
+  if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api","paystation_api","stripe_api","paypal_api"].includes(x.provider as string))continue;
+  const currency=typeof x.currency==="string"&&/^[A-Z]{3}$/.test(x.currency)?x.currency:"BDT";
+  const amount=int(x.provider_amount)?x.provider_amount as number:l.payable_minor;
+  if(currency!=="BDT"&&amount<1)continue;
+  apis.push({gateway_id:x.gateway_id,provider:x.provider as string,display_name:text(x.display_name)||"",lines:l,currency,provider_amount:currency==="BDT"?l.payable_minor:amount});
  }
  const foreign:CheckoutForeign[]=[];
  for(const raw of Array.isArray(o.foreign)?o.foreign:[]){

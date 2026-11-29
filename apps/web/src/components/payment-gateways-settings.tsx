@@ -263,6 +263,8 @@ function GatewayForeign({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;can
 const apiFields:Record<string,{key:string;en:string;bn:string;secret?:boolean;long?:boolean}[]>={
  bkash_api:[{key:"username",en:"Username",bn:"Username"},{key:"password",en:"Password",bn:"Password",secret:true},
   {key:"app_key",en:"App key",bn:"App key"},{key:"app_secret",en:"App secret",bn:"App secret",secret:true}],
+ stripe_api:[{key:"secret_key",en:"Secret key (sk_test_… or sk_live_…)",bn:"Secret key (sk_test_… বা sk_live_…)",secret:true}],
+ paypal_api:[{key:"client_id",en:"Client ID",bn:"Client ID"},{key:"client_secret",en:"Client secret",bn:"Client secret",secret:true}],
  paystation_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"password",en:"Password",bn:"Password",secret:true}],
  sslcommerz_api:[{key:"store_id",en:"Store ID",bn:"Store ID"},{key:"store_password",en:"Store password",bn:"Store password",secret:true}],
  nagad_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"merchant_number",en:"Merchant number",bn:"Merchant নম্বর"},
@@ -271,16 +273,23 @@ function GatewayApi({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canMana
  call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
  const t=(en:string,b:string)=>bn?b:en;
  const fields=apiFields[g.provider]??[];
- const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":g.provider==="paystation_api"?"PayStation":"bKash";
+ const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":g.provider==="paystation_api"?"PayStation":g.provider==="stripe_api"?"Stripe":g.provider==="paypal_api"?"PayPal":"bKash";
  const empty=Object.fromEntries(fields.map(f=>[f.key,""])) as Record<string,string>;
  const [f,setF]=useState(empty),[sandbox,setSandbox]=useState(g.api?.sandbox??true);
  const ro=!canManage||busy;
  const ready=fields.length>0&&fields.every(x=>f[x.key]?.trim());
+ // Stripe/PayPal charge in USD at the shop's own rate (owner 2026-11-29).
+ const usd=g.provider==="stripe_api"||g.provider==="paypal_api";
+ const [rateText,setRateText]=useState(g.api?.rate_minor?takaText(g.api.rate_minor):"");
+ const rate=parseTaka(rateText);
  return <>
   <p className={styles.hint}>{g.api?.configured?t("Credentials are saved"+(g.api.sandbox?" (sandbox).":" (live).")+" Enter them again only to replace them.","তথ্য সংরক্ষিত আছে"+(g.api.sandbox?" (sandbox)।":" (live)।")+" বদলাতে চাইলে আবার দিন।"):t("Enter the merchant credentials "+name+" gave you. They are stored encrypted and never shown again.",name+" যে merchant তথ্য দিয়েছে তা দিন। এগুলো এনক্রিপ্ট করে রাখা হয়, আর কখনো দেখানো হয় না।")}</p>
   <div className={styles.grid2}>{fields.map(x=><label key={x.key} className={styles.field}>{t(x.en,x.bn)}{x.long
    ?<textarea autoComplete="off" spellCheck={false} rows={4} value={f[x.key]} disabled={ro} onChange={e=>setF({...f,[x.key]:e.target.value})}/>
    :<input type={x.secret?"password":"text"} autoComplete="off" value={f[x.key]} disabled={ro} onChange={e=>setF({...f,[x.key]:e.target.value})}/>}</label>)}</div>
+  {usd&&<><label className={styles.field}>{t("Rate: Tk for 1 USD","রেট: ১ USD = কত টাকা")}<input inputMode="decimal" value={rateText} disabled={ro} placeholder="122.50" onChange={e=>setRateText(e.target.value)}/></label>
+   {canManage&&<span className={styles.foot}><button type="button" className="ib" disabled={busy||!rate} onClick={()=>void run(()=>call(`gateways/${g.id}/api`,{method:"POST",body:JSON.stringify({rate_minor:rate})}),t("Rate saved.","রেট সংরক্ষিত।"))}>{t("Save rate","রেট সংরক্ষণ")}</button></span>}
+   <p className={styles.hint}>{t("Customers pay the USD amount at this rate, always rounded up. Without a rate this gateway is not shown.","কাস্টমার এই রেটে USD অঙ্ক দেবেন (সবসময় উপরের দিকে রাউন্ড)। রেট না দিলে এই gateway দেখাবে না।")}</p></>}
   <label className={styles.field}>{t("Environment","পরিবেশ")}<select value={sandbox?"sandbox":"live"} disabled={ro} onChange={e=>setSandbox(e.target.value==="sandbox")}>
    <option value="sandbox">{t(name+" sandbox (test)",name+" sandbox (টেস্ট)")}</option><option value="live">{t(name+" live",name+" live")}</option></select></label>
   <p className={styles.hint}>{t("The customer pays on "+name+"'s page. The checkout is confirmed only when "+name+" reports the payment completed for the exact amount.","কাস্টমার "+name+"-এর পেজে পরিশোধ করবেন। "+name+" ঠিক অঙ্কে পেমেন্ট সম্পন্ন বললে তবেই checkout নিশ্চিত হবে।")}</p>

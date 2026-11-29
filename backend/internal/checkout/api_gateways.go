@@ -19,8 +19,10 @@ import (
 	"github.com/masharzy/briofold/backend/internal/bkashapi"
 	"github.com/masharzy/briofold/backend/internal/deviceevidence"
 	"github.com/masharzy/briofold/backend/internal/nagadapi"
+	"github.com/masharzy/briofold/backend/internal/paypalapi"
 	"github.com/masharzy/briofold/backend/internal/paystationapi"
 	"github.com/masharzy/briofold/backend/internal/sslcommerzapi"
+	"github.com/masharzy/briofold/backend/internal/stripeapi"
 )
 
 // API gateways (payment automation Phase 11a, flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED),
@@ -75,6 +77,20 @@ func validAPICredentials(provider string, raw json.RawMessage) ([]byte, bool, bo
 	switch provider {
 	case "bkash_api":
 		var c bkashapi.Credentials
+		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
+			return nil, false, false
+		}
+		out, _ := json.Marshal(c)
+		return out, c.Sandbox, true
+	case "stripe_api":
+		var c stripeapi.Credentials
+		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
+			return nil, false, false
+		}
+		out, _ := json.Marshal(c)
+		return out, c.Sandbox, true
+	case "paypal_api":
+		var c paypalapi.Credentials
 		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
 			return nil, false, false
 		}
@@ -145,7 +161,10 @@ type apiCheckout struct {
 	PayableMinor int64  `json:"payable_minor"`
 	Sandbox      bool   `json:"sandbox"`
 	Sealed       string `json:"sealed"`
-	pool         *pgxpool.Pool
+	// Phase 11f: the currency the provider charges in and the amount in it (Taka providers: BDT, payable).
+	Currency       string `json:"currency"`
+	ProviderAmount int64  `json:"provider_amount"`
+	pool           *pgxpool.Pool
 }
 
 func (s *Service) loadAPICheckout(r *http.Request, token, gateway string) (*apiCheckout, error) {
@@ -158,7 +177,8 @@ func (s *Service) loadAPICheckout(r *http.Request, token, gateway string) (*apiC
 		return nil, err
 	}
 	var c apiCheckout
-	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &c) != nil || (c.Provider != "bkash_api" && c.Provider != "nagad_api" && c.Provider != "sslcommerz_api" && c.Provider != "paystation_api") {
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &c) != nil || (c.Provider != "bkash_api" && c.Provider != "nagad_api" && c.Provider != "sslcommerz_api" && c.Provider != "paystation_api" &&
+		c.Provider != "stripe_api" && c.Provider != "paypal_api") {
 		return nil, errors.New("not found")
 	}
 	c.pool = pool
@@ -195,6 +215,12 @@ func (s *Service) HandlePublicAPIStart(w http.ResponseWriter, r *http.Request) {
 		return
 	case "paystation_api":
 		s.startPayStation(ctx, w, r, c, token, gateway)
+		return
+	case "stripe_api":
+		s.startStripe(ctx, w, r, c, token, gateway)
+		return
+	case "paypal_api":
+		s.startPayPal(ctx, w, r, c, token, gateway)
 		return
 	}
 	cred, err := s.openAPICredentials(c.WorkspaceID, c.Environment, gateway, c.Sealed)

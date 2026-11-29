@@ -27,6 +27,15 @@ func TestAPICredentialsSealedPerGateway(t *testing.T) {
 	if _, _, ok := validAPICredentials("paystation_api", []byte(`{"merchant_id":"104-1","password":"pw"}`)); !ok {
 		t.Fatal("valid PayStation credentials refused")
 	}
+	if _, _, ok := validAPICredentials("stripe_api", []byte(`{"secret_key":"sk_test_abc","sandbox":true}`)); !ok {
+		t.Fatal("valid Stripe test key refused")
+	}
+	if _, _, ok := validAPICredentials("stripe_api", []byte(`{"secret_key":"pk_test_abc","sandbox":true}`)); ok {
+		t.Fatal("publishable key accepted as secret")
+	}
+	if _, _, ok := validAPICredentials("paypal_api", []byte(`{"client_id":"cid","client_secret":"sec","sandbox":true}`)); !ok {
+		t.Fatal("valid PayPal app refused")
+	}
 	if _, _, ok := validAPICredentials("bkash", []byte(`{}`)); ok {
 		t.Fatal("wallet provider accepted as API")
 	}
@@ -96,5 +105,19 @@ func TestPayStationCallbackWhileFlagOff(t *testing.T) {
 	(&Service{}).HandlePayStationCallback(rec, httptest.NewRequest("GET", "/v1/public/api-gateways/paystation/callback/x/y/z", nil))
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != publicWebBase() {
 		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestForeignReturnsWhileFlagOff(t *testing.T) {
+	t.Setenv("BRIOFOLD_PAYMENT_GATEWAYS_ENABLED", "false")
+	for _, h := range []http.HandlerFunc{(&Service{}).HandleStripeReturn, (&Service{}).HandlePayPalReturn} {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("GET", "/v1/public/api-gateways/x/return/a/b?session_id=cs_test_aaaaaaaaaaaa&token=ABCDEFGHIJ12", nil))
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != publicWebBase() {
+			t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if foreignText(817) != "8.17" || foreignText(5) != "0.05" || foreignText(100) != "1.00" {
+		t.Fatal("foreignText")
 	}
 }
