@@ -1,0 +1,204 @@
+"use client";
+// Payment gateways (payment automation Phase 6, flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED). Paymently-style
+// settings in Briofold's own dashboard look: a list of gateways (provider + type) with status, order,
+// duplicate and delete, and an editor with the tabs General, Numbers, Verification, Advanced and
+// Availability. All rules and money arithmetic stay in the database (0272-0279); this page only edits.
+// Owner rules: empty = no limit, 0 is a real value; Taka typed, poisha stored.
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import styles from "./settings-page.module.css";
+import {fromForm,toForm,typeLabel,takaText,parseTaka,type Gateway,type GatewayForm,type Provider,type FieldError} from "../lib/gateway-form";
+
+type Account={id:string;method:string;suffix:string;label:string;enabled:boolean;online:boolean;
+ limits:{daily_count:number|null;monthly_count:number|null;daily_amount_minor:number|null;monthly_amount_minor:number|null};
+ usage:{day_count:number;day_amount_minor:number;month_count:number;month_amount_minor:number}};
+type Tab="general"|"numbers"|"verification"|"advanced"|"availability";
+
+export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{workspaceId:string;bn:boolean;environment:string;canManage:boolean}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const env=environment==="sandbox"?"sandbox":"live";
+ const base=`/api/go/workspaces/${workspaceId}`;
+ const [items,setItems]=useState<Gateway[]|null>(null),[providers,setProviders]=useState<Provider[]>([]),[off,setOff]=useState(false);
+ const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+ const [open,setOpen]=useState<string|null>(null),[tab,setTab]=useState<Tab>("general"),[form,setForm]=useState<GatewayForm|null>(null),[bad,setBad]=useState<FieldError|null>(null);
+ const [adding,setAdding]=useState(false),[newProvider,setNewProvider]=useState(""),[newType,setNewType]=useState("");
+ const [confirmDelete,setConfirmDelete]=useState<string|null>(null);
+ const lock=useRef(false);
+
+ const call=useCallback(async(path:string,init?:RequestInit)=>{
+  const r=await fetch(`${base}/${path}${path.includes("?")?"&":"?"}environment=${env}`,{cache:"no-store",...init,
+   headers:init?.body?{"Content-Type":"application/json"}:undefined});
+  const body=await r.json().catch(()=>null);
+  if(!r.ok)throw Object.assign(Error(body?.code||body?.error?.code||String(r.status)),{status:r.status});
+  return body;
+ },[base,env]);
+ const read=useCallback(async()=>{
+  try{
+   const [list,prov]=await Promise.all([call("gateways"),call("payment-providers")]);
+   setItems(Array.isArray(list?.items)?list.items:[]);setProviders(Array.isArray(prov?.items)?prov.items:Array.isArray(prov)?prov:[]);setError("");
+  }catch(e){
+   if((e as {status?:number}).status===404){setOff(true);return}
+   setError(t("Gateways could not be loaded.","গেটওয়ে লোড হয়নি।"));
+  }
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[call,bn]);
+ useEffect(()=>{const timer=setTimeout(()=>void read(),0);return()=>clearTimeout(timer)},[read]);
+ const current=items?.find(g=>g.id===open)??null;
+
+ async function run(job:()=>Promise<unknown>,done:string){
+  if(lock.current)return;lock.current=true;setBusy(true);setError("");setNotice("");
+  try{await job();setNotice(done);await read()}
+  catch(e){const code=(e as Error).message;setError(code==="GATEWAY_VERSION_CONFLICT"?t("Someone else changed this gateway. It was reloaded.","অন্য কেউ গেটওয়েটা বদলেছেন। নতুন করে আনা হল।")
+   :code==="GATEWAY_HAS_ACCOUNTS"?t("Move its numbers to another gateway first.","আগে এর নম্বরগুলো অন্য গেটওয়েতে সরান।")
+   :code==="INVALID_GATEWAY"?t("Some values are not allowed. Check the fields.","কিছু ঘরের মান চলবে না। ঘরগুলো দেখুন।")
+   :t("Not saved. Please retry.","সেভ হয়নি। আবার চেষ্টা করুন।"));await read()}
+  finally{setBusy(false);lock.current=false}
+ }
+ function edit(g:Gateway){setOpen(g.id);setTab("general");setForm(toForm(g));setBad(null);setNotice("")}
+ function save(){
+  if(!current||!form)return;
+  const out=fromForm(form);
+  if("error" in out){setBad(out.error);setTab(tabOf(out.error));return}
+  setBad(null);
+  void run(()=>call(`gateways/${current.id}`,{method:"PATCH",body:JSON.stringify({version:current.version,gateway:{...out.body,status:current.status}})}),t("Saved.","সংরক্ষিত হয়েছে।"));
+ }
+ const action=(g:Gateway,a:"status"|"duplicate"|"delete",extra:Record<string,unknown>={})=>
+  run(()=>call(`gateways/${g.id}/${a}`,{method:"POST",body:JSON.stringify({version:g.version,...extra})}),t("Saved.","সংরক্ষিত হয়েছে।"));
+ function move(g:Gateway,dir:-1|1){
+  if(!items)return;const i=items.findIndex(x=>x.id===g.id),j=i+dir;if(j<0||j>=items.length)return;
+  const ids=items.map(x=>x.id);[ids[i],ids[j]]=[ids[j],ids[i]];
+  void run(()=>call("gateways/reorder",{method:"POST",body:JSON.stringify({ids})}),t("Order saved.","ক্রম সংরক্ষিত।"));
+ }
+ const provider=providers.find(p=>p.code===newProvider);
+
+ if(off)return null;
+ return <div className="ref-dashboard"><section className={`ref-page ${styles.page}`} data-testid="payment-gateways">
+  <div className="top"><h1>{t("Gateways","গেটওয়ে")}</h1>
+   <p>{t("Each gateway is a wallet and number type with its own limits, charges, verification and hours. Numbers are added below and moved into a gateway here.","প্রতিটা গেটওয়ে হল একটা ওয়ালেট আর নম্বরের ধরন, নিজের সীমা, চার্জ, যাচাই আর সময়সহ। নম্বর নিচে যোগ করুন, এখানে গেটওয়েতে সরান।")}</p></div>
+  {error&&<div className="notice" role="alert">{error}</div>}
+  {notice&&<div className="notice" role="status">{notice}</div>}
+  {!items&&!error&&<div className="notice" role="status">{t("Loading…","লোড হচ্ছে…")}</div>}
+  {items&&<div className="card"><div className={styles.list}>
+   {items.length===0&&<div className={styles.row}><span className={styles.text}><strong>{t("No gateway yet","এখনো কোনো গেটওয়ে নেই")}</strong></span></div>}
+   {items.map((g,i)=><div key={g.id} className={styles.row}>
+    <span className={styles.mark} aria-hidden="true">{g.logo?/* eslint-disable-next-line @next/next/no-img-element */<img src={g.logo} alt="" width={24} height={24}/>:g.provider_name.charAt(0)}</span>
+    <span className={styles.text}><strong>{g.display_name}{g.label?" · "+g.label:""}</strong>
+     <small>{g.provider_name} · {typeLabel(g.type,bn)} · {g.account_count} {t("numbers","টা নম্বর")}{g.verify_method==="trx_id"?" · TrxID":""}{g.paused_now?" · "+t("closed now","এখন বন্ধ"):""}{g.status!=="active"?" · "+t("off","বন্ধ"):""}</small></span>
+    {canManage&&<span className={styles.end}>
+     <button type="button" className="ib" disabled={busy||i===0} onClick={()=>move(g,-1)} aria-label={t("Move up","উপরে")}>↑</button>
+     <button type="button" className="ib" disabled={busy||i===items.length-1} onClick={()=>move(g,1)} aria-label={t("Move down","নিচে")}>↓</button>
+     <label className={styles.toggle}><input type="checkbox" checked={g.status==="active"} disabled={busy} onChange={e=>void action(g,"status",{status:e.target.checked?"active":"disabled"})}/>{t("On","চালু")}</label>
+     <button type="button" className="ib" disabled={busy} onClick={()=>open===g.id?setOpen(null):edit(g)} aria-expanded={open===g.id}>{t("Edit","এডিট")}</button>
+     <button type="button" className="ib" disabled={busy} onClick={()=>void action(g,"duplicate")}>{t("Duplicate","কপি")}</button>
+     {confirmDelete===g.id
+      ?<><button type="button" className="ib pri" disabled={busy} onClick={()=>{setConfirmDelete(null);void action(g,"delete")}}>{t("Delete?","মুছবেন?")}</button><button type="button" className="ib" onClick={()=>setConfirmDelete(null)}>{t("No","না")}</button></>
+      :<button type="button" className="ib" disabled={busy||g.account_count>0} title={g.account_count>0?t("Move its numbers first","আগে নম্বরগুলো সরান"):undefined} onClick={()=>setConfirmDelete(g.id)}>{t("Delete","মুছুন")}</button>}
+    </span>}
+   </div>)}
+   {canManage&&<div className={styles.row}>{!adding
+    ?<button type="button" className="ib pri" disabled={busy} onClick={()=>{setAdding(true);setNewProvider("");setNewType("")}}>{t("Add gateway","গেটওয়ে যোগ করুন")}</button>
+    :<span className={styles.grid2} style={{flex:1}}>
+     <label className={styles.field}>{t("Provider","প্রোভাইডার")}<select value={newProvider} onChange={e=>{setNewProvider(e.target.value);setNewType("")}}>
+      <option value="">{t("Choose…","বাছুন…")}</option>{providers.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+     <label className={styles.field}>{t("Type","ধরন")}<select value={newType} disabled={!provider} onChange={e=>setNewType(e.target.value)}>
+      <option value="">{t("Choose…","বাছুন…")}</option>{provider?.types.map(x=><option key={x} value={x}>{typeLabel(x,bn)}</option>)}</select></label>
+     <span className={styles.foot}><button type="button" className="ib pri" disabled={busy||!newProvider||!newType}
+       onClick={()=>void run(async()=>{await call("gateways",{method:"POST",body:JSON.stringify({gateway:{provider:newProvider,type:newType}})});setAdding(false)},t("Gateway added. Open Edit to set it up.","গেটওয়ে যোগ হয়েছে। এডিট খুলে সেট করুন।"))}>{t("Add","যোগ করুন")}</button>
+      <button type="button" className="ib" onClick={()=>setAdding(false)}>{t("Cancel","বাতিল")}</button></span>
+    </span>}</div>}
+  </div></div>}
+  {current&&form&&<GatewayEditor key={current.id} g={current} form={form} setForm={setForm} tab={tab} setTab={setTab} bad={bad} bn={bn}
+   canManage={canManage} busy={busy} onSave={save} onClose={()=>setOpen(null)} call={call} run={run} gateways={items??[]}/>}
+ </section></div>;
+}
+
+function tabOf(f:FieldError):Tab{
+ if(["verify_method","window"].includes(f))return "verification";
+ if(["underpaid","overpaid","pending_enabled","auto_pending"].includes(f))return "advanced";
+ if(["pause_enabled","pause_start","pause_end"].includes(f))return "availability";
+ return "general";
+}
+
+function GatewayEditor({g,form,setForm,tab,setTab,bad,bn,canManage,busy,onSave,onClose,call,run,gateways}:{g:Gateway;form:GatewayForm;
+ setForm:(f:GatewayForm)=>void;tab:Tab;setTab:(t:Tab)=>void;bad:FieldError|null;bn:boolean;canManage:boolean;busy:boolean;
+ onSave:()=>void;onClose:()=>void;call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>;gateways:Gateway[]}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const set=<K extends keyof GatewayForm>(k:K,v:GatewayForm[K])=>setForm({...form,[k]:v});
+ const ro=!canManage||busy;
+ const field=(k:keyof GatewayForm,label:string,hint?:string,mode:"decimal"|"numeric"|"text"="decimal")=>
+  <label className={styles.field}>{label}<input inputMode={mode} value={String(form[k])} disabled={ro} aria-invalid={bad===k} placeholder={hint}
+   onChange={e=>set(k,e.target.value as never)}/>{bad===k&&<span role="alert" className={styles.hint}>{t("Check this value.","এই মানটা দেখুন।")}</span>}</label>;
+ const none=t("No limit","সীমা নেই");
+ const tabs:[Tab,string][]=[["general",t("General","সাধারণ")],["numbers",t("Numbers","নম্বর")],["verification",t("Verification","যাচাই")],["advanced",t("Advanced","অ্যাডভান্সড")],["availability",t("Availability","সময়")]];
+ return <div className="card" data-testid="gateway-editor"><div className={styles.body}>
+  <h2>{g.display_name} · {typeLabel(g.type,bn)}</h2>
+  <div className={styles.foot} role="tablist">{tabs.map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?"ib pri":"ib"} onClick={()=>setTab(k)}>{l}</button>)}</div>
+  {tab==="general"&&<>
+   <div className={styles.grid2}>{field("display_name",t("Name customers see","কাস্টমার যে নাম দেখবেন"),g.provider_name,"text")}{field("label",t("Your label","আপনার লেবেল"),"",  "text")}</div>
+   <div className={styles.grid2}>{field("min",t("Minimum amount (৳)","সর্বনিম্ন অঙ্ক (৳)"),none)}{field("max",t("Maximum amount (৳)","সর্বোচ্চ অঙ্ক (৳)"),none)}</div>
+   <div className={styles.grid2}>{field("fixed_discount",t("Fixed discount (৳)","নির্দিষ্ট ছাড় (৳)"),"0")}{field("percent_discount",t("Discount (%)","ছাড় (%)"),"0")}</div>
+   <div className={styles.grid2}>{field("fixed_charge",t("Fixed charge (৳)","নির্দিষ্ট চার্জ (৳)"),"0")}{field("percent_charge",t("Charge (%)","চার্জ (%)"),"0")}</div>
+   <p className={styles.hint}>{t("Charge and discount are shown to the customer as separate lines. The order is paid at its own amount.","চার্জ আর ছাড় কাস্টমারকে আলাদা লাইনে দেখানো হয়। অর্ডার নিজের অঙ্কেই পরিশোধিত হয়।")}</p></>}
+  {tab==="numbers"&&<GatewayNumbers g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run} gateways={gateways}/>}
+  {tab==="verification"&&<>
+   <label className={styles.field}>{t("Verification method","যাচাইয়ের পদ্ধতি")}<select value={form.verify_method} disabled={ro} onChange={e=>set("verify_method",e.target.value as GatewayForm["verify_method"])}>
+    <option value="sender">{t("Sender number (automatic)","প্রেরকের নম্বর (স্বয়ংক্রিয়)")}</option><option value="trx_id">{t("Transaction ID (customer gives the TrxID)","Transaction ID (কাস্টমার TrxID দেবেন)")}</option></select></label>
+   {field("window",t("Payment window (minutes)","পেমেন্টের সময় (মিনিট)"),t("Checkout expiry","checkout-এর মেয়াদ"),"numeric")}
+   <p className={styles.hint}>{t("Empty uses the checkout's own expiry. It is never longer than the checkout.","ফাঁকা রাখলে checkout-এর নিজের মেয়াদ। checkout-এর চেয়ে বেশি হয় না।")}</p></>}
+  {tab==="advanced"&&<>
+   <div className={styles.grid2}>{field("underpaid",t("Underpaid tolerance (৳)","কম পাঠানোর ছাড় (৳)"),"0")}{field("overpaid",t("Overpaid tolerance (৳)","বেশি পাঠানোর সীমা (৳)"),none)}</div>
+   <label className={styles.toggle}><input type="checkbox" checked={form.pending_enabled} disabled={ro} onChange={e=>setForm({...form,pending_enabled:e.target.checked,auto_pending:e.target.checked?form.auto_pending:""})}/>{t("Send mismatches to Pending","না মিললে Pending-এ পাঠান")}</label>
+   {form.pending_enabled&&field("auto_pending",t("Auto-pending above (৳)","এর বেশি হলে Pending (৳)"),t("Off","বন্ধ"))}
+   <p className={styles.hint}>{t("Payments above the auto-pending amount always wait for you in Pending.","Auto-pending অঙ্কের বেশি পেমেন্ট সবসময় Pending-এ আপনার জন্য অপেক্ষা করে।")}</p></>}
+  {tab==="availability"&&<>
+   <label className={styles.toggle}><input type="checkbox" checked={form.pause_enabled} disabled={ro} onChange={e=>set("pause_enabled",e.target.checked)}/>{t("Pause payments during set hours","নির্দিষ্ট সময়ে পেমেন্ট বন্ধ রাখুন")}</label>
+   {form.pause_enabled&&<div className={styles.grid2}>
+    <label className={styles.field}>{t("From (Dhaka time)","শুরু (ঢাকার সময়)")}<input type="time" value={form.pause_start} disabled={ro} aria-invalid={bad==="pause_start"} onChange={e=>set("pause_start",e.target.value)}/></label>
+    <label className={styles.field}>{t("Until","শেষ")}<input type="time" value={form.pause_end} disabled={ro} aria-invalid={bad==="pause_end"} onChange={e=>set("pause_end",e.target.value)}/></label></div>}
+   <p className={styles.hint}>{t("The range may cross midnight, for example 23:00 to 07:00.","সময়টা মাঝরাত পার হতে পারে, যেমন ২৩:০০ থেকে ০৭:০০।")}</p></>}
+  {tab!=="numbers"&&<div className={styles.foot}>{canManage&&<button type="button" className="ib pri" disabled={busy} onClick={onSave}>{busy?t("Saving…","সেভ হচ্ছে…"):t("Save","সংরক্ষণ")}</button>}
+   <button type="button" className="ib" onClick={onClose}>{t("Close","বন্ধ")}</button></div>}
+ </div></div>;
+}
+
+function GatewayNumbers({g,bn,canManage,busy,call,run,gateways}:{g:Gateway;bn:boolean;canManage:boolean;busy:boolean;
+ call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>;gateways:Gateway[]}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const [mine,setMine]=useState<Account[]|null>(null),[others,setOthers]=useState<(Account&{gateway:string})[]>([]),[err,setErr]=useState(false);
+ const [limits,setLimits]=useState<Record<string,Record<string,string>>>({});
+ const siblings=useMemo(()=>gateways.filter(x=>x.id!==g.id&&x.provider===g.provider),[gateways,g.id,g.provider]);
+ const load=useCallback(async()=>{
+  try{
+   const own=(await call(`gateways/${g.id}/accounts`)) as {items:Account[]};
+   const rest=await Promise.all(siblings.map(async s=>((await call(`gateways/${s.id}/accounts`)) as {items:Account[]}).items.map(a=>({...a,gateway:s.display_name+(s.label?" · "+s.label:"")+" ("+typeLabel(s.type,bn)+")"}))));
+   setMine(own.items);setOthers(rest.flat());setErr(false);
+   setLimits(Object.fromEntries(own.items.map(a=>[a.id,{daily_count:a.limits.daily_count===null?"":String(a.limits.daily_count),monthly_count:a.limits.monthly_count===null?"":String(a.limits.monthly_count),
+    daily_amount:takaText(a.limits.daily_amount_minor),monthly_amount:takaText(a.limits.monthly_amount_minor)}])));
+  }catch{setErr(true)}
+ },[call,g.id,siblings,bn]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer)},[load]);
+ const money=(m:number)=>"৳"+takaText(m);
+ function saveLimits(id:string){
+  const l=limits[id]??{};const count=(v:string)=>v.trim()===""?null:/^\d{1,9}$/.test(v.trim())?Number(v.trim()):undefined;
+  const body={daily_count:count(l.daily_count??""),monthly_count:count(l.monthly_count??""),daily_amount_minor:parseTaka(l.daily_amount??""),monthly_amount_minor:parseTaka(l.monthly_amount??"")};
+  if(Object.values(body).some(v=>v===undefined))return;
+  void run(async()=>{await call(`gateway-accounts/${id}/limits`,{method:"POST",body:JSON.stringify({limits:body})});await load()},t("Limits saved.","সীমা সংরক্ষিত।"));
+ }
+ if(err)return <p className={styles.hint} role="alert">{t("Numbers could not be loaded.","নম্বর লোড হয়নি।")}</p>;
+ if(!mine)return <p className={styles.hint} role="status">{t("Loading…","লোড হচ্ছে…")}</p>;
+ return <>
+  {mine.length===0&&<p className={styles.hint}>{t("No number in this gateway yet. Move one in below.","এই গেটওয়েতে এখনো নম্বর নেই। নিচ থেকে সরিয়ে আনুন।")}</p>}
+  {mine.map(a=><div key={a.id} className={styles.body} style={{border:"1px solid var(--line)",borderRadius:10}}>
+   <strong>…{a.suffix}{a.label?" · "+a.label:""} <small className={styles.hint}>{a.online?t("phone online","ফোন অনলাইনে"):t("phone offline","ফোন অফলাইনে")}{a.enabled?"":" · "+t("off","বন্ধ")}</small></strong>
+   <p className={styles.hint}>{t("Today","আজ")}: {a.usage.day_count} · {money(a.usage.day_amount_minor)} — {t("This month","এই মাসে")}: {a.usage.month_count} · {money(a.usage.month_amount_minor)}</p>
+   <div className={styles.grid2}>{([["daily_count",t("Payments per day","দিনে কয়টা পেমেন্ট"),"numeric"],["daily_amount",t("Amount per day (৳)","দিনে কত টাকা (৳)"),"decimal"],
+    ["monthly_count",t("Payments per month","মাসে কয়টা পেমেন্ট"),"numeric"],["monthly_amount",t("Amount per month (৳)","মাসে কত টাকা (৳)"),"decimal"]] as const).map(([k,label,mode])=>
+    <label key={k} className={styles.field}>{label}<input inputMode={mode} value={limits[a.id]?.[k]??""} placeholder={t("No limit","সীমা নেই")} disabled={!canManage||busy}
+     onChange={e=>setLimits(v=>({...v,[a.id]:{...v[a.id],[k]:e.target.value}}))}/></label>)}</div>
+   {canManage&&<span className={styles.foot}><button type="button" className="ib" disabled={busy} onClick={()=>saveLimits(a.id)}>{t("Save limits","সীমা সংরক্ষণ")}</button></span>}
+  </div>)}
+  {canManage&&others.length>0&&<label className={styles.field}>{t("Move a number into this gateway","একটা নম্বর এই গেটওয়েতে সরান")}
+   <select value="" disabled={busy} onChange={e=>{const id=e.target.value;if(id)void run(async()=>{await call(`gateway-accounts/${id}/assign`,{method:"POST",body:JSON.stringify({gateway_id:g.id})});await load()},t("Number moved.","নম্বর সরানো হয়েছে।"))}}>
+    <option value="">{t("Choose…","বাছুন…")}</option>{others.map(a=><option key={a.id} value={a.id}>…{a.suffix}{a.label?" · "+a.label:""} — {a.gateway}</option>)}</select></label>}
+  <p className={styles.hint}>{t("New numbers are added in the list below. Numbers take turns: the one used longest ago goes next.","নতুন নম্বর নিচের তালিকায় যোগ করুন। নম্বরগুলো পালা করে দেওয়া হয়: যেটা সবচেয়ে আগে ব্যবহার হয়েছে সেটা পরে আসে।")}</p>
+ </>;
+}

@@ -764,3 +764,19 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
 - Missing (labelled): QR image on checkout (no QR upload/serve yet; Phase 6 gateway settings page adds
   upload), theme editor preview (`checkout-preview.ts`) does not show the new parts yet, live-page
   screenshots wait for sandbox with the flag on.
+
+## Payment automation Phase 6a: dashboard Gateways settings + Pending list — 2026-11-29 (same flag)
+- Gateways (Settings → Payment methods, above the existing numbers list, only with the flag):
+  list with status switch, up/down order, duplicate, delete (refused while numbers are inside), add gateway
+  (provider + type), editor tabs General (names, min/max, fixed/% discount and charge), Numbers (usage
+  today/this month, daily/monthly count and amount limits, move a number in from another gateway of the same
+  provider), Verification (sender / TrxID, payment window), Advanced (under/overpaid tolerance, Pending
+  switch, auto-pending above), Availability (pause hours, may cross midnight). Empty = no limit, 0 = 0.
+- Pending (Payments → Pending tab, flag): open / accepted / rejected, reason (less, more, two checkouts,
+  above auto-pending, TrxID from another sender), amounts and difference, choose the order when two fit,
+  accept (shop-confirmed) or reject (frees the SMS) with a confirm step.
+- Go proxy allowlist: payment-providers, gateways(+reorder/actions), gateway-accounts assign/limits,
+  payment-reviews approve/reject; PATCH for gateway edits; `state` and `amount_minor` query keys.
+- Evidence: `scripts/gateway-settings-contract.test.mjs` (Taka/poisha, NULL vs 0, invalid fields, wiring,
+  flag gates). Typecheck/lint/build in CI.
+- Next in Phase 6: unclaimed money list, SMS Data tabs (Approved/Awaiting/Used), QR upload for gateways.

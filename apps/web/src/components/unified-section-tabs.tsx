@@ -23,6 +23,7 @@ const tabs:Partial<Record<UnifiedRoot,readonly Tab[]>>={
   {en:"Payment links",bn:"পেমেন্ট লিংক",href:"/payments/links",service:"payments"},
   {en:"Checkouts",bn:"চেকআউট",href:"/payments/links?list=requests",service:"payments"},
   {en:"Receipts",bn:"রসিদ",href:"/payments/receipts",service:"payments"},
+  {en:"Pending",bn:"Pending",href:"/payments/pending",service:"payments"},
   {en:"Refunds",bn:"রিফান্ড",href:"/payments/refunds",service:"payments"},
  ],
  customers:[
@@ -56,7 +57,8 @@ export function UnifiedSectionTabs({root,mode,locale,view,requests=false,workspa
  const available=(inAi?aiTabs:tabs[root])?.filter(tab=>enabledUnifiedService(mode,tab.service)&&
    (tab.href!=="/orders/scan"||process.env.BRIOFOLD_COMMERCE_SCAN_ENABLED==="true")&&
    (tab.href!=="/reports/orders"||process.env.BRIOFOLD_COMMERCE_REPORTS_ENABLED==="true")&&
-   ((tab.href!=="/orders/payment-review"&&tab.href!=="/settings/ai-selling")||process.env.BRIOFOLD_AI_TOOLS_ENABLED==="true"))??[];
+   ((tab.href!=="/orders/payment-review"&&tab.href!=="/settings/ai-selling")||process.env.BRIOFOLD_AI_TOOLS_ENABLED==="true")&&
+   (tab.href!=="/payments/pending"||process.env.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED==="true"))??[];
  if(!available.length)return null;
  const raw="/"+root+(view.length?"/"+view.join("/"):"");
  const active=raw==="/settings/website"?"/settings/channels/website":raw==="/payments/links"&&requests?"/payments/links?list=requests":raw;

@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {parseTaka,takaText,parsePercent,parseMinutes,toForm,fromForm} from "../src/lib/gateway-form.ts";
+
+const web=(path)=>readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
+const g={id:"g",provider:"bkash",provider_name:"bKash",logo:null,type:"personal",label:"",display_name:"bKash",min_amount_minor:null,max_amount_minor:0,
+ fixed_discount_minor:0,percent_discount_bp:0,fixed_charge_minor:0,percent_charge_bp:200,underpaid_tolerance_minor:0,overpaid_tolerance_minor:1000,
+ verify_method:"sender",payment_window_minutes:null,pending_enabled:true,auto_pending_above_minor:null,pause_enabled:false,pause_start:null,pause_end:null,
+ paused_now:false,has_qr:false,status:"active",position:0,version:3,account_count:1};
+
+test("money in Taka, empty means no limit and 0 stays 0",()=>{
+ for(const [t,m] of [["0",0],["12",1200],["12.5",1250],["12.05",1205],["999999999.99",99999999999]])assert.equal(parseTaka(t),m,t);
+ assert.equal(parseTaka(""),null);assert.equal(parseTaka("  "),null);
+ for(const t of ["-1","1.001","1,000","abc","1e3"])assert.equal(parseTaka(t),undefined,t);
+ assert.equal(takaText(null),"");assert.equal(takaText(0),"0");assert.equal(takaText(1205),"12.05");
+ assert.equal(parsePercent("2"),200);assert.equal(parsePercent("100.01"),undefined);
+ assert.equal(parseMinutes("15"),15);assert.equal(parseMinutes("0"),undefined);assert.equal(parseMinutes(""),null);
+});
+
+test("form round trip keeps NULL vs 0 apart",()=>{
+ const f=toForm(g);
+ assert.equal(f.min,"");assert.equal(f.max,"0");assert.equal(f.overpaid,"10");
+ const out=fromForm(f).body;
+ assert.equal(out.min_amount_minor,null);assert.equal(out.max_amount_minor,0);assert.equal(out.overpaid_tolerance_minor,1000);
+ assert.equal(out.percent_charge_bp,200);assert.equal(out.payment_window_minutes,null);assert.equal(out.auto_pending_above_minor,null);
+ assert.equal(fromForm({...f,overpaid:""}).body.overpaid_tolerance_minor,null,"empty overpaid = no limit");
+});
+
+test("invalid inputs name their field",()=>{
+ const f=toForm({...g,max_amount_minor:null});
+ assert.deepEqual(fromForm({...f,min:"500",max:"100"}),{error:"max"});
+ assert.deepEqual(fromForm({...f,pending_enabled:false,auto_pending:"500"}),{error:"auto_pending"});
+ assert.deepEqual(fromForm({...f,auto_pending:"0"}),{error:"auto_pending"});
+ assert.deepEqual(fromForm({...f,pause_enabled:true,pause_start:"23:00",pause_end:"23:00"}),{error:"pause_end"});
+ assert.deepEqual(fromForm({...f,pause_enabled:true,pause_start:"9",pause_end:"10:00"}),{error:"pause_start"});
+ assert.ok(fromForm({...f,pause_enabled:true,pause_start:"23:00",pause_end:"07:00"}).body,"may cross midnight");
+ assert.deepEqual(fromForm({...f,window:"0"}),{error:"window"});
+});
+
+test("dashboard wiring is behind the gateway flag",()=>{
+ const route=web("components/unified-merchant-route.tsx"),tabs=web("components/unified-section-tabs.tsx"),proxy=web("app/api/go/[...path]/route.ts");
+ assert.match(route,/kind==="payment-pending"&&process\.env\.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED!=="true"\)notFound\(\)/);
+ assert.match(tabs,/tab\.href!=="\/payments\/pending"\|\|process\.env\.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED==="true"/);
+ assert.match(proxy,/payment-reviews\(\?:\\\/\[0-9a-f-\]\{36\}\\\/\(\?:approve\|reject\)\)\?/);
+ assert.match(proxy,/gatewayPath\.test\(path\)&&request\.method==="PATCH"/);
+});
+
+test("gateway settings sit on Payment methods behind the flag and edit through the Go API",()=>{
+ const route=web("components/unified-merchant-route.tsx"),page=web("components/payment-gateways-settings.tsx");
+ assert.match(route,/view\[0\]==="payment-methods"&&view\.length===1&&process\.env\.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED==="true"/);
+ for(const tab of ["general","numbers","verification","advanced","availability"])assert.ok(page.includes(`["${tab}",`),tab);
+ assert.match(page,/method:"PATCH",body:JSON\.stringify\(\{version:current\.version,gateway:/);
+ assert.match(page,/gateway-accounts\/\$\{id\}\/assign/);
+ assert.match(page,/gateway-accounts\/\$\{id\}\/limits/);
+ assert.doesNotMatch(page,/contact support|সাপোর্টে যোগাযোগ/i);
+});
