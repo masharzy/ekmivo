@@ -27,6 +27,7 @@ import (
 //	PATCH /v1/workspaces/{ws}/gateways/{id}                 {"version":n,"gateway":{...}}
 //	GET   /v1/workspaces/{ws}/gateways/{id}/quote?amount_minor=n
 //	POST  /v1/workspaces/{ws}/gateways/{id}/{status|duplicate|delete}
+//	POST  /v1/workspaces/{ws}/gateways/{id}/foreign          {"foreign":{"rate_minor":12250,"account_id":..,"network":..,"note":..}} (Phase 11e)
 //	POST  /v1/workspaces/{ws}/gateways/{id}/bank             {"bank":{"account_name":..,"account_number":..}} (Phase 8a)
 //	GET   /v1/workspaces/{ws}/gateways/{id}/accounts?amount_minor=n   numbers, limits, usage (Phase 2)
 //	GET   /v1/workspaces/{ws}/gateways/{id}/next-account?amount_minor=n  which number turns next
@@ -56,6 +57,8 @@ type gatewayChange struct {
 	Gateway   json.RawMessage `json:"gateway"`
 	Reference string          `json:"reference"`
 	Bank      json.RawMessage `json:"bank"`
+	// Foreign: rate, account and note of a foreign-currency gateway (Phase 11e).
+	Foreign json.RawMessage `json:"foreign"`
 	// Credentials: API gateway merchant credentials (Phase 11a); JSON null clears them.
 	Credentials json.RawMessage `json:"credentials"`
 }
@@ -190,6 +193,11 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 				sealed, sandbox = out, sb
 			}
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_api_set($1::uuid,$2,$3::uuid,$4::bytea,$5)", ws, realm, id, sealed, sandbox).Scan(&raw)
+		case r.Method == "POST" && id != "" && action == "foreign":
+			if len(body.Foreign) == 0 || len(body.Foreign) > 2048 {
+				return errGatewayInput
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_gateway_foreign_set($1::uuid,$2,$3::uuid,$4::jsonb)", ws, realm, id, []byte(body.Foreign)).Scan(&raw)
 		case r.Method == "POST" && id != "" && action == "bank":
 			if len(body.Bank) == 0 || len(body.Bank) > 2048 {
 				return errGatewayInput

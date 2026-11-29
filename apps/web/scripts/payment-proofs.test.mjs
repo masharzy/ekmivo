@@ -33,6 +33,6 @@ test("checkout: offline notice and a single upload button that opens a picker of
  assert.match(panel,/type="file" accept="image\/jpeg,image\/png,image\/\*" multiple/);
  assert.match(panel,/if\(r\.status===404\)\{setAvailable\(false\)/,"hidden while the flag is off");
  const page=read("apps/web/src/components/checkout-experience.tsx");
- assert.equal(page.split("<PaymentProofPanel").length-1,8,"official, themed and classic; waiting and expired; and (Phase 8a) under the bank transfer details in each");
+ assert.equal(page.split("<PaymentProofPanel").length-1,11,"official, themed and classic; waiting and expired; and under the bank (Phase 8a) and the USD/crypto (Phase 11e) details in each");
  assert.match(read("deploy/vps/set-flag.sh"),/BRIOFOLD_PAYMENT_PROOFS_ENABLED/);
 });

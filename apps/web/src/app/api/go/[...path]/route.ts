@@ -15,7 +15,7 @@ const mobilePath=/^workspaces\/[0-9a-f-]{36}\/(?:mobile-devices(?:\/[0-9a-f-]{36
 const commercePath=/^workspaces\/[0-9a-f-]{36}\/(?:commerce|ai-selling|ai-payment-reviews)$/i;
 const proofPath=/^workspaces\/[0-9a-f-]{36}\/payment-proofs(?:\/[0-9a-f-]{36}\/(?:seen|reject|approve))?$/i;
 // Payment automation (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED in Go): gateways, numbers, limits and Pending money.
-const gatewayPath=/^workspaces\/[0-9a-f-]{36}\/(?:payment-providers|gateways(?:\/reorder|\/[0-9a-f-]{36}(?:\/(?:quote|accounts|next-account|status|duplicate|delete|bank|api))?)?|gateway-accounts\/[0-9a-f-]{36}\/(?:assign|limits)|payment-reviews(?:\/[0-9a-f-]{36}\/(?:approve|reject))?|unclaimed-payments(?:\/[0-9a-f-]{36}\/attach)?|balance-warnings)$/i;
+const gatewayPath=/^workspaces\/[0-9a-f-]{36}\/(?:payment-providers|gateways(?:\/reorder|\/[0-9a-f-]{36}(?:\/(?:quote|accounts|next-account|status|duplicate|delete|bank|api|foreign))?)?|gateway-accounts\/[0-9a-f-]{36}\/(?:assign|limits)|payment-reviews(?:\/[0-9a-f-]{36}\/(?:approve|reject))?|unclaimed-payments(?:\/[0-9a-f-]{36}\/attach)?|balance-warnings)$/i;
 const crmPath=/^workspaces\/[0-9a-f-]{36}\/crm$/i;
 const growthPath=/^workspaces\/[0-9a-f-]{36}\/growth$/i;
 const aiRuntimePath=/^workspaces\/[0-9a-f-]{36}\/ai\/(?:test|studio-test|knowledge-import)$/i;
