@@ -694,3 +694,17 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   on the wrong number). On the Neon copy: applied; all 51 historic unmatched receipts get the same number as before.
 - Correction: the 2 "other number" cases seen on 2026-11-26 were not wrong attribution. The payer's checkout on the
   other number was created 20 hours and 33 days before the SMS (different, older checkouts).
+
+## Payment automation Phase 3c: TrxID without a time limit — 2026-11-29 (same flag)
+- Done: `0277_trx_id_match.sql` + public proof handler. When the customer submits a TrxID on the checkout, the API
+  sends HMACs of it (bKash/Nagad/Rocket, as typed and upper-case; same formula as the SMS reference in
+  phone_forward.go) and the database looks for an unused incoming SMS with that TrxID on a number this checkout
+  offered, same provider, any time. Kept in `briofold_proof_refs` and re-checked when the shop opens Pending and
+  when the customer's checkout polls its proof status, so a later SMS is still found.
+- Automatic only when the SMS sender is the number the customer gave at checkout AND the amount is within the
+  attempt's tolerance: checkout confirmed (0271 path, trx_id_match), SMS claimed. Other sender (e.g. a TrxID
+  copied from someone's screenshot) or amount outside tolerance: Pending case (source trx_id). A used or claimed
+  SMS never pays twice. Never an SMS-verified payment.
+- Evidence: `tools/testing/sql/trx-match-test.sql` (found hours later, reuse refused, other sender -> Pending, short
+  -> Pending, other number not used, late SMS found on Pending read, status poll) and Go tests (HMAC equals the
+  stored SMS reference formula, 6/3 refs, length limits, JSON merge). Applied on the Neon copy of live.

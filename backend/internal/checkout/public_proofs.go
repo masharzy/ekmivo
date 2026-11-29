@@ -13,8 +13,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/masharzy/briofold/backend/internal/deviceevidence"
 )
 
 // Payment proofs (owner decision 2026-11-22): when automatic SMS verification
@@ -64,6 +66,7 @@ func (s *Service) HandlePublicProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw []byte
+	typedTrx := ""
 	switch {
 	case r.Method == http.MethodGet:
 		err = pool.QueryRow(r.Context(), "SELECT briofold_proof_public($1)", digest(token)).Scan(&raw)
@@ -80,6 +83,7 @@ func (s *Service) HandlePublicProof(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = pool.QueryRow(r.Context(), "SELECT briofold_proof_submit($1,$2,NULL)", digest(token), body.TrxID).Scan(&raw)
+		typedTrx = body.TrxID
 	case r.Method == http.MethodPost && r.PathValue("part") == "image":
 		if !originAllowed(r) {
 			fail(w, 403, "ORIGIN_DENIED")
@@ -124,11 +128,69 @@ func (s *Service) HandlePublicProof(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "NOT_FOUND")
 		return
 	}
+	// Phase 3c (flag): look for the shop's SMS with this TrxID at any time. A failure
+	// here never fails the submission; the shop still sees the proof.
+	if paymentGatewaysEnabled() && (r.Method == http.MethodGet || r.PathValue("part") == "") {
+		var refs []string
+		if r.Method == http.MethodPost {
+			refs = s.trxRefs(typedTrx)
+		}
+		var trx []byte
+		var arg any
+		if refs != nil {
+			arg = refs
+		}
+		if e := pool.QueryRow(r.Context(), "SELECT briofold_proof_trx($1,$2::text[])", digest(token), arg).Scan(&trx); e == nil && len(trx) > 0 && string(trx) != "null" {
+			raw = mergeJSON(raw, trx)
+		}
+	}
 	status := 200
 	if r.Method == http.MethodPost {
 		status = 201
 	}
 	write(w, status, json.RawMessage(raw))
+}
+
+// trxRefs: HMACs of a customer TrxID as an SMS would have stored it
+// ("receipt|method|reference", phone_forward.go), for each provider, as typed
+// (letters and digits only) and upper-case. Nil when nothing usable was typed.
+func (s *Service) trxRefs(typed string) []string {
+	clean := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, typed)
+	if len(clean) < 6 || len(clean) > 24 {
+		return nil
+	}
+	forms := []string{clean}
+	if up := strings.ToUpper(clean); up != clean {
+		forms = append(forms, up)
+	}
+	var refs []string
+	for _, method := range []string{"bkash", "nagad", "rocket"} {
+		for _, f := range forms {
+			refs = append(refs, deviceevidence.Identity(s.PayerKey, "receipt|"+method+"|"+f))
+		}
+	}
+	return refs
+}
+
+// mergeJSON adds the keys of extra to the object base (both JSON objects).
+func mergeJSON(base, extra []byte) []byte {
+	var a, b map[string]any
+	if json.Unmarshal(base, &a) != nil || json.Unmarshal(extra, &b) != nil {
+		return base
+	}
+	for k, v := range b {
+		a[k] = v
+	}
+	out, err := json.Marshal(a)
+	if err != nil {
+		return base
+	}
+	return out
 }
 
 // cleanProofImage accepts a JPEG or PNG of at most 25 megapixels and returns

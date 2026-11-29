@@ -46,7 +46,7 @@ CREATE TABLE payment_attempts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 CREATE TABLE financial_receipt_observations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  workspace_id uuid NOT NULL DEFAULT 'aaaaaaaa-0000-4000-8000-000000000001',environment text NOT NULL DEFAULT 'live',
  receiving_account_id uuid NOT NULL,payer_hmac text DEFAULT repeat('a',64),method text DEFAULT 'bkash',currency char(3) NOT NULL DEFAULT 'BDT',
- time_precision text NOT NULL DEFAULT 'minute',inbound_event_id uuid,
+ time_precision text NOT NULL DEFAULT 'minute',inbound_event_id uuid,provider_reference_hmac char(64),
  amount_minor bigint,direction text NOT NULL,original_transaction_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(workspace_id,environment,id));
 
@@ -95,3 +95,15 @@ CREATE TRIGGER payment_intents_immutable BEFORE UPDATE OR DELETE ON payment_inte
  FOR EACH ROW EXECUTE FUNCTION financial_reject_history_change();
 CREATE TRIGGER financial_receipt_observations_immutable BEFORE UPDATE OR DELETE ON financial_receipt_observations
  FOR EACH ROW EXECUTE FUNCTION financial_reject_history_change();
+
+-- Phase 3c (0277) stand-ins: checkout tokens and the 0265 token resolver.
+CREATE TABLE pg05_checkout_tokens(token_digest char(64) PRIMARY KEY,workspace_id uuid NOT NULL,environment text NOT NULL,intent_id uuid NOT NULL);
+CREATE FUNCTION briofold_proof_checkout(p_digest text) RETURNS pg05_checkout_tokens LANGUAGE plpgsql STABLE AS $$
+DECLARE t pg05_checkout_tokens;
+BEGIN
+ IF p_digest !~ '^[a-f0-9]{64}$' THEN RETURN NULL; END IF;
+ SELECT tok.* INTO t FROM pg05_checkout_tokens tok JOIN financial_workspace_registry r ON r.workspace_id=tok.workspace_id
+  AND r.environment=tok.environment AND r.status='active'
+ WHERE tok.token_digest=p_digest AND tok.environment=(SELECT environment FROM financial_realm WHERE singleton);
+ RETURN t;
+END $$;
