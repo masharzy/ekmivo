@@ -200,3 +200,42 @@ func gatewayErrorCode(err error) string {
 	return map[string]string{"P7201": "INVALID_GATEWAY", "P7202": "GATEWAY_VERSION_CONFLICT",
 		"P7203": "GATEWAY_HAS_ACCOUNTS", "P7204": "NOT_FOUND", "P7205": "REVIEW_DECIDED"}[pg.Code]
 }
+
+// HandlePublicGateways (Phase 5, flag): what the public checkout page shows per
+// offered number (gateway name, type, QR, verification method, pause, charge and
+// discount lines) and, once a number is picked, what the customer must send.
+//
+//	GET /v1/public/checkout/{token}/gateways
+func (s *Service) HandlePublicGateways(w http.ResponseWriter, r *http.Request) {
+	if !paymentGatewaysEnabled() || !s.ready() {
+		fail(w, 404, "NOT_FOUND")
+		return
+	}
+	token := r.PathValue("token")
+	if !tokenPattern.MatchString(token) {
+		fail(w, 404, "NOT_FOUND")
+		return
+	}
+	if !s.budget(w, "gateways:"+digest(token), 60) {
+		return
+	}
+	pool, initial, err := s.lookupCheckout(r, token)
+	if err != nil {
+		mapped(w, err)
+		return
+	}
+	if pool == nil || len(initial) == 0 || string(initial) == "null" {
+		fail(w, 404, "NOT_FOUND")
+		return
+	}
+	var raw []byte
+	if err = pool.QueryRow(r.Context(), "SELECT briofold_checkout_gateways($1)", digest(token)).Scan(&raw); err != nil {
+		mapped(w, err)
+		return
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		fail(w, 404, "NOT_FOUND")
+		return
+	}
+	write(w, 200, json.RawMessage(raw))
+}
