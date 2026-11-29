@@ -25,3 +25,5 @@
 :global(.bk) .notes[data-skin=gateway] .row dd,:global(.ng) .notes[data-skin=gateway] .row dd,:global(.bk) .notes[data-skin=gateway] .pay,:global(.ng) .notes[data-skin=gateway] .pay{color:#fff;border-color:rgba(255,255,255,.32)}
 :global(.bk) .notes[data-skin=gateway] .row dt,:global(.ng) .notes[data-skin=gateway] .row dt,:global(.bk) .notes[data-skin=gateway] .tip,:global(.ng) .notes[data-skin=gateway] .tip{color:rgba(255,255,255,.85)}
 :global(.bk) .notes[data-skin=gateway] .warn,:global(.ng) .notes[data-skin=gateway] .warn{color:#fff;text-decoration:underline;text-underline-offset:3px}
+/* Gateway QR (Phase 6c): a white tile in every theme so wallet apps can scan it. */
+.qr{margin:0;display:grid;justify-items:start;gap:6px}.qr img{width:168px;height:168px;object-fit:contain;background:#fff;padding:8px;border-radius:10px;border:1px solid rgba(0,0,0,.08)}

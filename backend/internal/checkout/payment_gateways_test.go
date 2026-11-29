@@ -3,6 +3,9 @@ package checkout
 import (
 	"bytes"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -119,5 +122,31 @@ func TestPublicGatewaysOffWithoutFlag(t *testing.T) {
 	s.HandlePublicGateways(rec, req)
 	if rec.Code != 404 {
 		t.Fatalf("flag off must hide the endpoint, got %d", rec.Code)
+	}
+}
+
+func TestCleanQRImage(t *testing.T) {
+	src := image.NewGray(image.Rect(0, 0, 64, 64))
+	for x := 0; x < 64; x += 8 {
+		for y := 0; y < 64; y++ {
+			src.SetGray(x, y, color.Gray{Y: 255})
+		}
+	}
+	var in bytes.Buffer
+	if err := png.Encode(&in, src); err != nil {
+		t.Fatal(err)
+	}
+	out, err := cleanQRImage(in.Bytes())
+	if err != nil || !bytes.HasPrefix(out, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("PNG QR must come back as PNG: %v", err)
+	}
+	if _, err := cleanQRImage([]byte("<svg></svg>")); err == nil {
+		t.Fatal("non-image must be refused")
+	}
+	tiny := image.NewGray(image.Rect(0, 0, 8, 8))
+	in.Reset()
+	_ = png.Encode(&in, tiny)
+	if _, err := cleanQRImage(in.Bytes()); err == nil {
+		t.Fatal("too small to scan must be refused")
 	}
 }
