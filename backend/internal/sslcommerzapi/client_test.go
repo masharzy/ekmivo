@@ -14,7 +14,7 @@ func TestStartAndValidateAgainstFakeSSLCommerz(t *testing.T) {
 		case "/gwprocess/v4/api.php":
 			_ = r.ParseForm()
 			if r.Form.Get("store_id") != "shop1" || r.Form.Get("store_passwd") != "pw" || r.Form.Get("total_amount") != "1000.00" ||
-				r.Form.Get("tran_id") != "BFabc" || r.Form.Get("currency") != "BDT" || r.Form.Get("success_url") != "https://api.example/ok" {
+				r.Form.Get("tran_id") != "BFabc" || r.Form.Get("currency") != "BDT" || r.Form.Get("success_url") != "https://api.example/ok" || r.Form.Get("ipn_url") != "https://api.example/ipn" {
 				t.Fatalf("session form %v", r.Form)
 			}
 			_ = json.NewEncoder(w).Encode(map[string]string{"status": "SUCCESS", "GatewayPageURL": "https://sandbox.sslcommerz.com/EasyCheckOut/x"})
@@ -32,7 +32,7 @@ func TestStartAndValidateAgainstFakeSSLCommerz(t *testing.T) {
 	defer srv.Close()
 	c := New(Credentials{StoreID: "shop1", StorePassword: "pw", Sandbox: true})
 	c.Base = srv.URL
-	page, err := c.Start(context.Background(), Session{TranID: "BFabc", Amount: "1000.00", SuccessURL: "https://api.example/ok", FailURL: "https://api.example/f", CancelURL: "https://api.example/c", ProductName: "Order"})
+	page, err := c.Start(context.Background(), Session{TranID: "BFabc", Amount: "1000.00", SuccessURL: "https://api.example/ok", FailURL: "https://api.example/f", CancelURL: "https://api.example/c", IPNURL: "https://api.example/ipn", ProductName: "Order"})
 	if err != nil || page != "https://sandbox.sslcommerz.com/EasyCheckOut/x" {
 		t.Fatalf("start %q %v", page, err)
 	}

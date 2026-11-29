@@ -866,6 +866,10 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 12e: SSLCommerz IPN — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+- SSLCommerz sessions now send `ipn_url` (`…/sslcommerz/ipn/{token}/{gateway}`); the notice runs the same validation as the browser return (validate by val_id, else by tran_id; posted fields are not trusted) and answers 200 instead of redirecting. Closes the "customer closed the browser" gap for SSLCommerz (open item 18 still holds for bKash/Nagad/PayStation/Stripe/PayPal).
+- Evidence: `sslcommerzapi` client test now requires `ipn_url` in the session form (ran locally, pass).
+
 ## Payment automation Phase 12d: checkout FAQ, report export, editor preview — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 Owner asleep 2026-11-30 01:18: "choose what you think best and keep going". Paymently's Brand settings have Themes (Briofold already has 10) and an FAQ; this adds the FAQ.
 - Checkout theme settings gain an optional `faq` (up to 8; question one line ≤120, answer ≤600 with line breaks, no other keys; older settings without it stay valid). No migration: the theme body is stored as JSON and passed to the checkout as before.
