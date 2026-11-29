@@ -34,6 +34,8 @@ import {BrowserDevicePreferences} from "./browser-device-preferences";
 import {AiSellingSettings} from "./ai-selling-settings";
 import {AiPaymentReview} from "./ai-payment-review";
 import {PaymentReceipts} from "./payment-receipts";
+import {PaymentPending} from "./payment-pending";
+import {PaymentGatewaysSettings} from "./payment-gateways-settings";
 
 export const unifiedDynamic="force-dynamic";
 
@@ -81,6 +83,7 @@ export async function UnifiedMerchantRoute({locale:raw,root,view=[],thread,payme
  if(kind==="courier-integrations"&&process.env.BRIOFOLD_COURIER_SETTINGS_ENABLED!=="true")notFound();
  if(kind==="channel-settings"&&process.env.BRIOFOLD_CHANNEL_POLICIES_ENABLED!=="true")notFound();
  if((kind==="ai-selling"||kind==="ai-payment-review")&&process.env.BRIOFOLD_AI_TOOLS_ENABLED!=="true")notFound();
+ if(kind==="payment-pending"&&process.env.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED!=="true")notFound();
  const body=kind==="settings-index"
   ?<UnifiedSettingsIndex locale={locale} mode={workspace.mode}/>
   :kind==="ai-selling"
@@ -91,6 +94,9 @@ export async function UnifiedMerchantRoute({locale:raw,root,view=[],thread,payme
      canManage={workspace.role==="owner"||workspace.role==="admin"}/>
   :kind==="payment-receipts"
    ?<PaymentReceipts key={workspace.id+":"+user.id+":"+(paymentContext?.environment??"live")} workspaceId={workspace.id} bn={locale==="bn"} environment={paymentContext?.environment??"live"}
+     canManage={workspace.role==="owner"||workspace.role==="admin"}/>
+  :kind==="payment-pending"
+   ?<PaymentPending key={workspace.id+":"+user.id+":"+(paymentContext?.environment??"live")} workspaceId={workspace.id} bn={locale==="bn"} environment={paymentContext?.environment??"live"}
      canManage={workspace.role==="owner"||workspace.role==="admin"}/>
   :kind==="product-photos"
    ?<ProductPhotoSearch key={workspace.id+user.id} workspaceId={workspace.id} bn={locale==="bn"}/>
@@ -158,6 +164,9 @@ export async function UnifiedMerchantRoute({locale:raw,root,view=[],thread,payme
    service={service} section={section} paymentContext={paymentContext}>
     <UnifiedSectionTabs locale={locale} root={root} mode={workspace.mode} view={view} requests={paymentLinksMode==="requests"}
      workspaceId={root==="payments"?workspace.id:undefined} environment={paymentContext?.environment??"live"}/>
+    {root==="settings"&&view[0]==="payment-methods"&&view.length===1&&process.env.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED==="true"&&
+     <PaymentGatewaysSettings key={workspace.id+":"+user.id+":"+(paymentContext?.environment??"live")} workspaceId={workspace.id} bn={locale==="bn"}
+      environment={paymentContext?.environment??"live"} canManage={workspace.role==="owner"||workspace.role==="admin"}/>}
     {body}
    </AppShell>;
 }
