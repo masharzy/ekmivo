@@ -107,3 +107,18 @@ BEGIN
  WHERE tok.token_digest=p_digest AND tok.environment=(SELECT environment FROM financial_realm WHERE singleton);
  RETURN t;
 END $$;
+
+-- Phase 5a (0279) stand-in for 0098 pg98_checkout_accounts: numbers offered before a number is picked
+-- (no phone/device liveness here).
+CREATE FUNCTION pg98_checkout_accounts(cap text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE t pg05_checkout_tokens; items jsonb;
+BEGIN
+ t:=briofold_proof_checkout(cap);
+ IF t.intent_id IS NULL OR pg05_intent_state(t.workspace_id,t.environment,t.intent_id) IN ('completed','cancelled','expired')
+  OR EXISTS(SELECT 1 FROM payment_attempts WHERE intent_id=t.intent_id) THEN RETURN '[]'::jsonb; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'method',a.method,'suffix',a.display_suffix) ORDER BY a.method,a.created_at,a.id),'[]'::jsonb)
+  INTO items FROM financial_receiving_accounts a JOIN pg06_account_configuration c ON c.account_id=a.id
+ WHERE a.workspace_id=t.workspace_id AND a.environment=t.environment AND c.disabled_at IS NULL AND c.deleted_at IS NULL
+  AND a.method IN ('bkash','nagad','rocket');
+ RETURN items;
+END $$;

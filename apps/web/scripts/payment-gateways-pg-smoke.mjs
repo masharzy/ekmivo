@@ -19,7 +19,7 @@ try{
  await db.unsafe(read("tools/testing/sql/payment-gateways-stub.sql"));
  // The production matcher, payment trigger and phone attribution as of 0271 (md5-checked), which 0275 replaces.
  await db.unsafe(read("tools/testing/sql/production-matcher-0271.sql"));
- const files=["0272_payment_gateways.sql","0273_gateway_accounts.sql","0274_payment_review_cases.sql","0275_payment_tolerance.sql","0276_phone_number_attribution.sql","0277_trx_id_match.sql","0278_gateway_verification.sql"];
+ const files=["0272_payment_gateways.sql","0273_gateway_accounts.sql","0274_payment_review_cases.sql","0275_payment_tolerance.sql","0276_phone_number_attribution.sql","0277_trx_id_match.sql","0278_gateway_verification.sql","0279_checkout_gateway_lines.sql"];
  for(let run=0;run<2;run++)for(const f of files)await db.unsafe(read("infra/migrations/"+f));
  for(const [test,done] of [["payment-gateways-test.sql","payment gateways 0272: all checks passed"],
   ["gateway-accounts-test.sql","gateway accounts 0273: all checks passed"],
@@ -27,13 +27,14 @@ try{
   ["payment-tolerance-test.sql","payment tolerance 0275: all checks passed"],
   ["phone-attribution-test.sql","phone attribution 0276: all checks passed"],
   ["trx-match-test.sql","trx id match 0277: all checks passed"],
-  ["gateway-verification-test.sql","gateway verification 0278: all checks passed"]]){
+  ["gateway-verification-test.sql","gateway verification 0278: all checks passed"],
+  ["checkout-lines-test.sql","checkout lines 0279: all checks passed"]]){
   const result=await db.unsafe(read("tools/testing/sql/"+test));
   if([].concat(result).flat().at(-1)?.result!==done)throw Error(test+": assertions did not finish");
  }
  const reg=read("backend/cmd/financial-migrate/dashboard_reference.go");
  for(const f of files)if(reg.split('"'+f+'"').length-1!==2)throw Error(f+" must be registered for both financial realms");
- console.log("0272-0278 payment gateways OK: applied twice, all assertions passed");
+ console.log("0272-0279 payment gateways OK: applied twice, all assertions passed");
 }finally{
  await db.end();
  await admin.unsafe(`DROP DATABASE IF EXISTS ${name}`);

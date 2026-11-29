@@ -3,6 +3,7 @@ package checkout
 import (
 	"bytes"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -106,5 +107,17 @@ func TestMergeJSON(t *testing.T) {
 	}
 	if string(mergeJSON([]byte(`{"a":1}`), []byte(`not json`))) != `{"a":1}` {
 		t.Fatal("bad extra must keep base")
+	}
+}
+
+func TestPublicGatewaysOffWithoutFlag(t *testing.T) {
+	t.Setenv("BRIOFOLD_PAYMENT_GATEWAYS_ENABLED", "")
+	s := &Service{}
+	req := httptest.NewRequest(http.MethodGet, "/v1/public/checkout/x/gateways", nil)
+	req.SetPathValue("token", strings.Repeat("a", 43))
+	rec := httptest.NewRecorder()
+	s.HandlePublicGateways(rec, req)
+	if rec.Code != 404 {
+		t.Fatalf("flag off must hide the endpoint, got %d", rec.Code)
 	}
 }

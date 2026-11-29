@@ -728,3 +728,20 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   expiry, window never longer, TrxID method, snapshot, auto-pending SMS and TrxID, Pending off, pause, disabled);
   all earlier suites still pass with 0278 applied twice. Applied on the Neon copy of live: all 41 old attempts
   and 9 gateways keep defaults, no attempt has a shorter window, so no existing checkout state changes.
+
+## Payment automation Phase 5a: charge/discount lines + checkout gateway data — 2026-11-29 (same flag)
+- Owner decision (2026-11-29): gateway charge/discount are separate lines; the order is paid at its own
+  amount. Checkout design: new parts go into each existing checkout theme in that theme's style (5b).
+- Done: `0279_checkout_gateway_lines.sql`. When the customer picks a number, the attempt stores
+  base_amount_minor (order), net charge_minor or discount_minor, and amount_minor = what to send
+  (e.g. 1000 + 2% = 1020). Matcher allocates received minus the charge line (1020 -> 1000 to the order, 20
+  stays on the payment as the charge line); a discounted payment (950) completes the order through the
+  discount line of the paid attempt (pg05_intent_state). Nothing to pay (discount >= amount) -> no number.
+- `briofold_checkout_gateways(digest)` + `GET /v1/public/checkout/{token}/gateways` (flag): per offered
+  number its gateway (name, type, logo, QR, verification method, pause and end time, limit reasons, lines;
+  suffix only, no phone numbers) and, after the pick, that attempt's lines, window end and method.
+- Evidence: `tools/testing/sql/checkout-lines-test.sql` (plain, 2% charge: 1000 not enough / 1020 pays with
+  1000 allocated, 50 Tk discount: 950 pays, unpaid discount does not complete, net charge+discount, nothing
+  to pay refused, paused data, grants) + Go flag test. Applied on the Neon copy of live: intent states
+  unchanged (27 cancelled, 9 completed, 35 expired), no attempt got lines.
+- Next: 5b checkout page UI in each theme.
