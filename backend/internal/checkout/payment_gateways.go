@@ -27,6 +27,8 @@ import (
 //	PATCH /v1/workspaces/{ws}/gateways/{id}                 {"version":n,"gateway":{...}}
 //	GET   /v1/workspaces/{ws}/gateways/{id}/quote?amount_minor=n
 //	POST  /v1/workspaces/{ws}/gateways/{id}/{status|duplicate|delete}
+//	GET   /v1/workspaces/{ws}/gateway-webhooks                webhook endpoints (host only) and their payment.confirmed switch (Phase 12b)
+//	POST  /v1/workspaces/{ws}/gateway-webhooks/{id}/confirmed {"confirmed_events":true|false}
 //	POST  /v1/workspaces/{ws}/gateways/{id}/foreign          {"foreign":{"rate_minor":12250,"account_id":..,"network":..,"note":..}} (Phase 11e)
 //	POST  /v1/workspaces/{ws}/gateways/{id}/bank             {"bank":{"account_name":..,"account_number":..}} (Phase 8a)
 //	GET   /v1/workspaces/{ws}/gateways/{id}/accounts?amount_minor=n   numbers, limits, usage (Phase 2)
@@ -61,6 +63,8 @@ type gatewayChange struct {
 	Foreign json.RawMessage `json:"foreign"`
 	// Credentials: API gateway merchant credentials (Phase 11a); JSON null clears them.
 	Credentials json.RawMessage `json:"credentials"`
+	// ConfirmedEvents: send 'payment.confirmed' to this webhook endpoint (Phase 12b).
+	ConfirmedEvents *bool `json:"confirmed_events"`
 	// RateMinor: Tk (paisa) for one unit of a foreign-currency API gateway (Phase 11f).
 	RateMinor *int64 `json:"rate_minor"`
 }
@@ -110,6 +114,13 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 	err := s.scoped(r.Context(), ws, realm, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		switch {
+		case read && strings.HasSuffix(r.URL.Path, "/gateway-webhooks"):
+			return tx.QueryRow(ctx, "SELECT briofold_webhook_endpoints($1::uuid,$2)", ws, realm).Scan(&raw)
+		case r.Method == "POST" && review != "" && action == "confirmed" && strings.Contains(r.URL.Path, "/gateway-webhooks/"):
+			if body.ConfirmedEvents == nil {
+				return errGatewayInput
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_webhook_confirmed_set($1::uuid,$2,$3::uuid,$4)", ws, realm, review, *body.ConfirmedEvents).Scan(&raw)
 		case read && strings.HasSuffix(r.URL.Path, "/balance-warnings"):
 			return tx.QueryRow(ctx, "SELECT briofold_balance_warnings($1::uuid,$2)", ws, realm).Scan(&raw)
 		case read && strings.HasSuffix(r.URL.Path, "/unclaimed-payments"):

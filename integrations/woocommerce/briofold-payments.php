@@ -39,6 +39,18 @@ add_action('plugins_loaded',function(){if(!class_exists('WC_Payment_Gateway'))re
 });
 add_action('rest_api_init',function(){register_rest_route('briofold/v1','/webhook',['methods'=>'POST','permission_callback'=>'__return_true','callback'=>function(WP_REST_Request $request){global $wpdb;try{
     $c=briofold_config();$headers=[];foreach($request->get_headers() as $k=>$v)$headers[str_replace('_','-',$k)]=is_array($v)?$v[0]:$v;
+    if(briofoldEventType($request->get_body())==='payment.confirmed'){
+        // Paid through a provider API or confirmed by the shop from a receipt: check the checkout's own state.
+        $event=verifyBriofoldConfirmed($request->get_body(),$headers,$c['WEBHOOK_SECRET'],$c['WORKSPACE'],$c['ENVIRONMENT']);$p=$event['data'];
+        if(!preg_match('/^WC-([1-9][0-9]*)$/',$p['merchant_reference'],$m))return new WP_Error('scope','Order reference rejected',['status'=>422]);
+        $order=wc_get_order((int)$m[1]);if(!$order||$order->get_payment_method()!=='briofold'||$order->get_currency()!=='BDT'||(int)$order->get_meta('_briofold_expected_minor')!==$p['amount_minor']||(int)round((float)$order->get_total()*100)!==$p['amount_minor'])return new WP_Error('mismatch','Order total changed',['status'=>409]);
+        $state=briofold_api('GET','/v1/workspaces/'.$c['WORKSPACE'].'/payment-intents/'.$p['payment_intent_id']);
+        if(($state['id']??'')!==$p['payment_intent_id']||($state['merchant_reference']??'')!==$p['merchant_reference']||(int)($state['amount_minor']??0)!==$p['amount_minor']||($state['currency']??'')!=='BDT'||($state['state']??'')!=='completed')return new WP_Error('query','Checkout query mismatch',['status'=>409]);
+        $table=$wpdb->prefix.'briofold_payment_jobs';$inserted=$wpdb->query($wpdb->prepare("INSERT IGNORE INTO $table(reference,event_id,payment_id,order_id,amount_minor,created_at) VALUES(%s,%s,%s,%d,%d,UTC_TIMESTAMP())",$p['merchant_reference'],$event['id'],$p['payment_intent_id'],$order->get_id(),$p['amount_minor']));
+        if($inserted===false)return new WP_Error('queue','Durable queue unavailable',['status'=>503]);
+        // Already queued (for example an SMS match of the same order): nothing more to do.
+        return new WP_REST_Response(['accepted'=>true],200);
+    }
     $event=verifyBriofold($request->get_body(),$headers,$c['WEBHOOK_SECRET'],$c['WORKSPACE'],$c['ENVIRONMENT']);$p=$event['data'];
     if(!preg_match('/^WC-([1-9][0-9]*)$/',$p['merchant_reference'],$m))return new WP_Error('scope','Order reference rejected',['status'=>422]);
     $order=wc_get_order((int)$m[1]);if(!$order||$order->get_payment_method()!=='briofold'||$order->get_currency()!=='BDT'||(int)$order->get_meta('_briofold_expected_minor')!==$p['amount_minor']||(int)round((float)$order->get_total()*100)!==$p['amount_minor'])return new WP_Error('mismatch','Order total changed',['status'=>409]);
