@@ -71,7 +71,7 @@ export function CheckoutThemes({workspaceId,storeName,canManage,initialTheme,loc
   {<div className="logo-invert-control"><div><strong>{t("Invert logo")}</strong></div><button type="button" className="tg" role="switch" aria-checked={config.store.invert} aria-label={t("Invert logo")} disabled={!canManage||loading} onClick={()=>store({invert:!config.store.invert})}/></div>}
  </div>
  <div className="card"><h3>{t("Theme")}</h3><div className="themes">{themes.map(([id,name,description,mini,icon])=><button className="th" key={id} title={t(description)} aria-pressed={config.theme===id} disabled={!canManage} onClick={()=>setConfig(c=>({...c,theme:id}))}><div className="mini" style={mini}><i style={icon}/></div><b>{name}</b><small>{t(description)}</small></button>)}</div><p className="hint" style={{marginTop:10}}>{t(themes.find(item=>item[0]===config.theme)?.[2]??"")}</p></div>
- {faqEnabled&&<CheckoutFaqEditor faq={config.faq??[]} bn={locale==="bn"} disabled={!canManage||loading} onChange={faq=>setConfig(c=>{const next={...c,faq};if(!faq.length)delete next.faq;return next})}/>}
+ {faqEnabled&&<CheckoutFaqEditor faq={config.faq??[]} bn={locale==="bn"} disabled={!canManage||loading} onChange={faq=>setConfig(c=>withFaq(c,faq))}/>}
  <div className="card"><h3>{t("Customer details")}</h3><div className="row"><span>{t("Ask for details before payment")}</span><button className="tg" role="switch" aria-checked={config.info} aria-label={t("Ask for details before payment")} disabled={!canManage} onClick={()=>{setConfig(c=>({...c,info:!c.info}));setStep('pay')}}/></div>{fields.map(([key,label])=><div className="row" key={key}><span style={{color:config.info?'inherit':'var(--mut)'}}>{t(label)}</span><button className="tg" role="switch" aria-label={t(label)} aria-checked={config.f[key]} disabled={!canManage||!config.info} onClick={()=>{setConfig(c=>({...c,f:{...c.f,[key]:!c.f[key]}}));setStep('pay')}}/></div>)}<p className="hint">{t("The sender’s phone number is collected on the send-money step, so it isn’t listed here.")}</p></div></div>
  <div className="stage"><div className="pvdock"><div className={`vp ${device==='m'?'m':''}`}><div className="pvw" ref={pvw} style={device==='d'?{display:'block',height:DESKTOP_H*desktopScale,overflow:'hidden'}:undefined}><iframe id="fr" ref={frame} title={t("Checkout preview")} srcDoc={checkoutPreviewHTML} sandbox="allow-scripts" style={device==='d'
    // Owner 2026-11-23: Desktop shows a real 1280 px page scaled to fit, not a tablet-width page.
@@ -96,6 +96,10 @@ function CheckoutFaqEditor({faq,bn,disabled,onChange}:{faq:{q:string;a:string}[]
 // Rows left empty in the editor are not saved (the server accepts only complete questions).
 function withoutEmptyFaq(c:CheckoutThemeConfig):CheckoutThemeConfig{
  if(!c.faq)return c;
- const faq=c.faq.map(x=>({q:x.q.trim(),a:x.a.trim()})).filter(x=>x.q&&x.a);
- const next={...c,faq};if(!faq.length)delete next.faq;return next;
+ return withFaq(c,c.faq.map(x=>({q:x.q.trim(),a:x.a.trim()})).filter(x=>x.q&&x.a));
+}
+// Sets the FAQ; an empty list removes the key, so settings without questions look as before.
+function withFaq(c:CheckoutThemeConfig,faq:{q:string;a:string}[]):CheckoutThemeConfig{
+ const {faq:_old,...rest}=c;void _old;
+ return faq.length?{...rest,faq}:rest;
 }
