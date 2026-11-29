@@ -8,7 +8,9 @@ export type CheckoutGateway={account_id:string;method:string;type:string;display
  has_qr:boolean;reason:string|null;pause_end:string|null;lines:CheckoutLines};
 export type CheckoutAttempt=CheckoutLines&{account_id:string;method:string;type:string|null;verify_method:"sender"|"trx_id";
  window_end:string|null;pending_enabled:boolean;display_name:string|null;has_qr:boolean};
-export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null};
+export type CheckoutBank={gateway_id:string;display_name:string;lines:CheckoutLines;
+ bank:{bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string}};
+export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null;banks:CheckoutBank[]};
 
 const int=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 function lines(v:unknown):CheckoutLines|null{
@@ -37,7 +39,15 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
  if(a&&al&&typeof a.account_id==="string"&&typeof a.method==="string")attempt={...al,account_id:a.account_id,method:a.method,
   type:text(a.type),verify_method:method(a.verify_method),window_end:text(a.window_end),pending_enabled:a.pending_enabled!==false,
   display_name:text(a.display_name),has_qr:a.has_qr===true};
- return {gateways,attempt};
+ // Phase 8a bank transfer gateways (receipt upload, the shop confirms).
+ const banks:CheckoutBank[]=[];
+ for(const raw of Array.isArray(o.banks)?o.banks:[]){
+  const b=raw as Record<string,unknown>,l=lines(b?.lines),d=b?.bank as Record<string,unknown>|null;
+  if(!l||typeof b.gateway_id!=="string"||!d||typeof d.account_number!=="string"||typeof d.account_name!=="string")continue;
+  banks.push({gateway_id:b.gateway_id,display_name:text(b.display_name)||"",lines:l,bank:{bank_name:text(d.bank_name)||"",account_name:d.account_name,
+   account_number:d.account_number,branch:text(d.branch)||"",routing_number:text(d.routing_number)||"",swift:text(d.swift)||""}});
+ }
+ return {gateways,attempt,banks};
 }
 
 const taka=(minor:number)=>new Intl.NumberFormat("en-BD",{minimumFractionDigits:0,maximumFractionDigits:2}).format(minor/100);

@@ -27,6 +27,7 @@ import (
 //	PATCH /v1/workspaces/{ws}/gateways/{id}                 {"version":n,"gateway":{...}}
 //	GET   /v1/workspaces/{ws}/gateways/{id}/quote?amount_minor=n
 //	POST  /v1/workspaces/{ws}/gateways/{id}/{status|duplicate|delete}
+//	POST  /v1/workspaces/{ws}/gateways/{id}/bank             {"bank":{"account_name":..,"account_number":..}} (Phase 8a)
 //	GET   /v1/workspaces/{ws}/gateways/{id}/accounts?amount_minor=n   numbers, limits, usage (Phase 2)
 //	GET   /v1/workspaces/{ws}/gateways/{id}/next-account?amount_minor=n  which number turns next
 //	POST  /v1/workspaces/{ws}/gateway-accounts/{account}/assign      {"gateway_id":"..."}
@@ -53,6 +54,7 @@ type gatewayChange struct {
 	IDs       []string        `json:"ids"`
 	Gateway   json.RawMessage `json:"gateway"`
 	Reference string          `json:"reference"`
+	Bank      json.RawMessage `json:"bank"`
 }
 
 func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) {
@@ -161,6 +163,11 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_save($1::uuid,$2,NULL,$3::jsonb,NULL)", ws, realm, gateway).Scan(&raw)
 		case r.Method == "PATCH" && id != "" && action == "":
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_save($1::uuid,$2,$3::uuid,$4::jsonb,$5)", ws, realm, id, gateway, body.Version).Scan(&raw)
+		case r.Method == "POST" && id != "" && action == "bank":
+			if len(body.Bank) == 0 || len(body.Bank) > 2048 {
+				return errGatewayInput
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_gateway_bank_set($1::uuid,$2,$3::uuid,$4::jsonb)", ws, realm, id, []byte(body.Bank)).Scan(&raw)
 		case r.Method == "POST" && id != "" && (action == "status" || action == "duplicate" || action == "delete"):
 			var status, version any
 			if action != "duplicate" {

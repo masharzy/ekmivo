@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION pg_temp.as_shop(ws text) RETURNS void LANGUAGE sql AS
  SELECT set_config('ekmivo.workspace_id',ws,false),set_config('ekmivo.environment','live',false) $$;
 
 -- Registry and senders
-SELECT pg_temp.ok((SELECT count(*) FROM briofold_providers)=13,'13 providers');
+SELECT pg_temp.ok((SELECT count(*) FROM briofold_providers WHERE kind='mfs')=13,'13 MFS providers');
 SELECT pg_temp.ok((SELECT count(*) FROM briofold_provider_senders)=26,'26 senders, no duplicates after two runs');
 SELECT pg_temp.ok(EXISTS(SELECT 1 FROM briofold_provider_senders WHERE provider='bkash' AND sender='bKash' AND confidence='official'),'bKash exact case');
 SELECT pg_temp.ok((SELECT count(*) FROM briofold_provider_senders WHERE sender='IslamiBank')=2,'IslamiBank shared by mCash and CellFin');

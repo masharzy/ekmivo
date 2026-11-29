@@ -11,7 +11,7 @@ import {fromForm,toForm,typeLabel,takaText,parseTaka,type Gateway,type GatewayFo
 type Account={id:string;method:string;suffix:string;label:string;enabled:boolean;online:boolean;
  limits:{daily_count:number|null;monthly_count:number|null;daily_amount_minor:number|null;monthly_amount_minor:number|null};
  usage:{day_count:number;day_amount_minor:number;month_count:number;month_amount_minor:number}};
-type Tab="general"|"numbers"|"verification"|"advanced"|"availability";
+type Tab="general"|"numbers"|"bank"|"verification"|"advanced"|"availability";
 
 export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{workspaceId:string;bn:boolean;environment:string;canManage:boolean}){
  const t=(en:string,b:string)=>bn?b:en;
@@ -82,7 +82,7 @@ export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{
    {items.map((g,i)=><div key={g.id} className={styles.row}>
     <span className={styles.mark} aria-hidden="true">{g.logo?/* eslint-disable-next-line @next/next/no-img-element */<img src={g.logo} alt="" width={24} height={24}/>:g.provider_name.charAt(0)}</span>
     <span className={styles.text}><strong>{g.display_name}{g.label?" · "+g.label:""}</strong>
-     <small>{g.provider_name} · {typeLabel(g.type,bn)} · {g.account_count} {t("numbers","টা নম্বর")}{g.verify_method==="trx_id"?" · TrxID":""}{g.paused_now?" · "+t("closed now","এখন বন্ধ"):""}{g.status!=="active"?" · "+t("off","বন্ধ"):""}</small></span>
+     <small>{g.provider_name} · {typeLabel(g.type,bn)} · {g.kind==="bank"?(g.bank?"…"+g.bank.account_number.slice(-4):t("account not set","অ্যাকাউন্ট দেওয়া হয়নি")):g.account_count+" "+t("numbers","টা নম্বর")}{g.verify_method==="trx_id"?" · TrxID":""}{g.paused_now?" · "+t("closed now","এখন বন্ধ"):""}{g.status!=="active"?" · "+t("off","বন্ধ"):""}</small></span>
     {canManage&&<span className={styles.end}>
      <button type="button" className="ib" disabled={busy||i===0} onClick={()=>move(g,-1)} aria-label={t("Move up","উপরে")}>↑</button>
      <button type="button" className="ib" disabled={busy||i===items.length-1} onClick={()=>move(g,1)} aria-label={t("Move down","নিচে")}>↓</button>
@@ -128,7 +128,10 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
   <label className={styles.field}>{label}<input inputMode={mode} value={String(form[k])} disabled={ro} aria-invalid={bad===k} placeholder={hint}
    onChange={e=>set(k,e.target.value as never)}/>{bad===k&&<span role="alert" className={styles.hint}>{t("Check this value.","এই মানটা দেখুন।")}</span>}</label>;
  const none=t("No limit","সীমা নেই");
- const tabs:[Tab,string][]=[["general",t("General","সাধারণ")],["numbers",t("Numbers","নম্বর")],["verification",t("Verification","যাচাই")],["advanced",t("Advanced","অ্যাডভান্সড")],["availability",t("Availability","সময়")]];
+ // Bank gateways (Phase 8a) have a bank account instead of numbers and are confirmed from the receipt.
+ const bank=g.kind==="bank";
+ const tabs:[Tab,string][]=bank?[["general",t("General","সাধারণ")],["bank",t("Bank account","ব্যাংক অ্যাকাউন্ট")],["availability",t("Availability","সময়")]]
+  :[["general",t("General","সাধারণ")],["numbers",t("Numbers","নম্বর")],["verification",t("Verification","যাচাই")],["advanced",t("Advanced","অ্যাডভান্সড")],["availability",t("Availability","সময়")]];
  return <div className="card" data-testid="gateway-editor"><div className={styles.body}>
   <h2>{g.display_name} · {typeLabel(g.type,bn)}</h2>
   <div className={styles.foot} role="tablist">{tabs.map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?"ib pri":"ib"} onClick={()=>setTab(k)}>{l}</button>)}</div>
@@ -139,6 +142,7 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
    <div className={styles.grid2}>{field("fixed_charge",t("Fixed charge (৳)","নির্দিষ্ট চার্জ (৳)"),"0")}{field("percent_charge",t("Charge (%)","চার্জ (%)"),"0")}</div>
    <p className={styles.hint}>{t("Charge and discount are shown to the customer as separate lines. The order is paid at its own amount.","চার্জ আর ছাড় কাস্টমারকে আলাদা লাইনে দেখানো হয়। অর্ডার নিজের অঙ্কেই পরিশোধিত হয়।")}</p>
    <GatewayQR g={g} src={qrSrc} bn={bn} canManage={canManage} busy={busy} run={run}/></>}
+  {tab==="bank"&&<GatewayBank g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run}/>}
   {tab==="numbers"&&<GatewayNumbers g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run} gateways={gateways}/>}
   {tab==="verification"&&<>
    <label className={styles.field}>{t("Verification method","যাচাইয়ের পদ্ধতি")}<select value={form.verify_method} disabled={ro} onChange={e=>set("verify_method",e.target.value as GatewayForm["verify_method"])}>
@@ -156,7 +160,7 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
     <label className={styles.field}>{t("From (Dhaka time)","শুরু (ঢাকার সময়)")}<input type="time" value={form.pause_start} disabled={ro} aria-invalid={bad==="pause_start"} onChange={e=>set("pause_start",e.target.value)}/></label>
     <label className={styles.field}>{t("Until","শেষ")}<input type="time" value={form.pause_end} disabled={ro} aria-invalid={bad==="pause_end"} onChange={e=>set("pause_end",e.target.value)}/></label></div>}
    <p className={styles.hint}>{t("The range may cross midnight, for example 23:00 to 07:00.","সময়টা মাঝরাত পার হতে পারে, যেমন ২৩:০০ থেকে ০৭:০০।")}</p></>}
-  {tab!=="numbers"&&<div className={styles.foot}>{canManage&&<button type="button" className="ib pri" disabled={busy} onClick={onSave}>{busy?t("Saving…","সেভ হচ্ছে…"):t("Save","সংরক্ষণ")}</button>}
+  {tab!=="numbers"&&tab!=="bank"&&<div className={styles.foot}>{canManage&&<button type="button" className="ib pri" disabled={busy} onClick={onSave}>{busy?t("Saving…","সেভ হচ্ছে…"):t("Save","সংরক্ষণ")}</button>}
    <button type="button" className="ib" onClick={onClose}>{t("Close","বন্ধ")}</button></div>}
  </div></div>;
 }
@@ -220,4 +224,24 @@ function GatewayQR({g,src,bn,canManage,busy,run}:{g:Gateway;src:string;bn:boolea
    {g.has_qr&&<button type="button" className="ib" disabled={busy} onClick={()=>void run(()=>send(),t("QR removed.","QR সরানো হয়েছে।"))}>{t("Remove","সরান")}</button>}</span>}
   <span className={styles.hint}>{t("PNG or JPG, up to 2 MB. Customers see it after choosing a number of this gateway.","PNG বা JPG, সর্বোচ্চ ২ MB। এই গেটওয়ের নম্বর বাছার পর কাস্টমার দেখবেন।")}</span>
  </div>;
+}
+
+// Bank account shown to customers on the checkout (Phase 8a). "Other bank" needs the bank's name.
+function GatewayBank({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canManage:boolean;busy:boolean;
+ call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const empty={bank_name:"",account_name:"",account_number:"",branch:"",routing_number:"",swift:""};
+ const [f,setF]=useState(g.bank??empty);
+ const other=g.provider==="otherbank";
+ const ro=!canManage||busy;
+ const input=(k:keyof typeof empty,label:string,hint="")=><label className={styles.field}>{label}<input value={f[k]} disabled={ro} placeholder={hint} onChange={e=>setF({...f,[k]:e.target.value})}/></label>;
+ return <>
+  {other&&input("bank_name",t("Bank name","ব্যাংকের নাম"))}
+  <div className={styles.grid2}>{input("account_name",t("Account name","অ্যাকাউন্টের নাম"))}{input("account_number",t("Account number","অ্যাকাউন্ট নম্বর"))}</div>
+  <div className={styles.grid2}>{input("branch",t("Branch (optional)","শাখা (ঐচ্ছিক)"))}{input("routing_number",t("Routing number (optional)","রাউটিং নম্বর (ঐচ্ছিক)"),"060261726")}</div>
+  {input("swift",t("SWIFT / BIC (optional)","SWIFT / BIC (ঐচ্ছিক)"))}
+  <p className={styles.hint}>{t("Customers see this account on the checkout, send the money and upload the receipt. You confirm it in Payments → Receipts.","কাস্টমার checkout-এ এই অ্যাকাউন্ট দেখে টাকা পাঠাবেন আর রসিদ আপলোড করবেন। আপনি Payments → রসিদ-এ নিশ্চিত করবেন।")}</p>
+  {canManage&&<span className={styles.foot}><button type="button" className="ib pri" disabled={busy||!f.account_name.trim()||!f.account_number.trim()||(other&&!f.bank_name.trim())}
+   onClick={()=>void run(()=>call(`gateways/${g.id}/bank`,{method:"POST",body:JSON.stringify({bank:other?f:{...f,bank_name:undefined}})}),t("Bank account saved.","ব্যাংক অ্যাকাউন্ট সংরক্ষিত।"))}>{t("Save account","অ্যাকাউন্ট সংরক্ষণ")}</button></span>}
+ </>;
 }
