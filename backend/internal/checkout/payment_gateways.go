@@ -61,6 +61,8 @@ type gatewayChange struct {
 	Foreign json.RawMessage `json:"foreign"`
 	// Credentials: API gateway merchant credentials (Phase 11a); JSON null clears them.
 	Credentials json.RawMessage `json:"credentials"`
+	// RateMinor: Tk (paisa) for one unit of a foreign-currency API gateway (Phase 11f).
+	RateMinor *int64 `json:"rate_minor"`
 }
 
 func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +194,13 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 				}
 				sealed, sandbox = out, sb
 			}
-			return tx.QueryRow(ctx, "SELECT briofold_gateway_api_set($1::uuid,$2,$3::uuid,$4::bytea,$5)", ws, realm, id, sealed, sandbox).Scan(&raw)
+			if len(body.Credentials) == 0 && body.RateMinor != nil {
+				return tx.QueryRow(ctx, "SELECT briofold_gateway_api_rate_set($1::uuid,$2,$3::uuid,$4)", ws, realm, id, *body.RateMinor).Scan(&raw)
+			}
+			if err := tx.QueryRow(ctx, "SELECT briofold_gateway_api_set($1::uuid,$2,$3::uuid,$4::bytea,$5)", ws, realm, id, sealed, sandbox).Scan(&raw); err != nil || body.RateMinor == nil {
+				return err
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_gateway_api_rate_set($1::uuid,$2,$3::uuid,$4)", ws, realm, id, *body.RateMinor).Scan(&raw)
 		case r.Method == "POST" && id != "" && action == "foreign":
 			if len(body.Foreign) == 0 || len(body.Foreign) > 2048 {
 				return errGatewayInput

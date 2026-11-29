@@ -82,7 +82,7 @@ function CopyValue({value,bn}:{value:string;bn:boolean}){
  return <span className={styles.copy}>{value}<button type="button" onClick={()=>void navigator.clipboard.writeText(value).then(()=>setDone(true)).catch(()=>{})}>{done?(bn?"কপি হয়েছে":"Copied"):(bn?"কপি":"Copy")}</button></span>;
 }
 
-const apiName=(provider:string)=>provider==="nagad_api"?"Nagad":provider==="sslcommerz_api"?"SSLCommerz":provider==="paystation_api"?"PayStation":"bKash";
+const apiName=(provider:string)=>provider==="nagad_api"?"Nagad":provider==="sslcommerz_api"?"SSLCommerz":provider==="paystation_api"?"PayStation":provider==="stripe_api"?"Stripe (card)":provider==="paypal_api"?"PayPal":"bKash";
 
 // Phase 11a: API gateways (bKash Tokenized Checkout). The customer pays on bKash's own page and comes back
 // here; the checkout shows paid only after the API has executed it and the amount matched.
@@ -102,11 +102,12 @@ export function GatewayApiPay({data,bn,look:skin,token}:{data:CheckoutGateways|n
  return <div className={styles.notes} data-skin={skin} data-testid="checkout-api-pay">
   {apis.map(a=><div key={a.gateway_id}>
    <Lines lines={a.lines} bn={bn}/>
+   {a.currency!=="BDT"&&<p className={styles.tip}>{bn?"পরিশোধ হবে "+foreignText(a.provider_amount,2)+" "+a.currency+" (দোকানের রেটে)।":"You pay "+foreignText(a.provider_amount,2)+" "+a.currency+" (the shop's rate)."}</p>}
    <button type="button" className={styles.bankToggle} disabled={busy!==null} onClick={()=>void start(a.gateway_id)}>
     {busy===a.gateway_id?(bn?apiName(a.provider)+" খোলা হচ্ছে…":"Opening "+apiName(a.provider)+"…"):(bn?apiName(a.provider)+" দিয়ে সরাসরি পরিশোধ":"Pay directly with "+apiName(a.provider))}
    </button></div>)}
   {apis.some(a=>a.provider==="sslcommerz_api"||a.provider==="paystation_api")&&<p className={styles.tip}>{bn?"এখানে কার্ড, ব্যাংক বা মোবাইল ওয়ালেট দিয়ে পরিশোধ করা যায়।":"These take cards, bank accounts and mobile wallets."}</p>}
-  <p className={styles.tip}>{bn?"খোলা পেজে পিন দিয়ে পরিশোধ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Pay with your PIN on the page that opens. You will come back here when it is done."}</p>
+  <p className={styles.tip}>{bn?"যে পেজ খুলবে সেখানে পরিশোধ শেষ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Finish paying on the page that opens. You will come back here when it is done."}</p>
   {error&&<p className={styles.warn} role="alert">{bn?"এখন পেমেন্ট পেজ খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন বা অন্য মাধ্যম বেছে নিন।":"The payment page could not be opened right now. Try again shortly or choose another way to pay."}</p>}
  </div>;
 }

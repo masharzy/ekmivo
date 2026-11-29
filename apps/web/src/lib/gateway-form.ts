@@ -6,7 +6,7 @@ export type Gateway={id:string;provider:string;provider_name:string;logo:string|
  fixed_charge_minor:number;percent_charge_bp:number;underpaid_tolerance_minor:number;overpaid_tolerance_minor:number|null;
  verify_method:"sender"|"trx_id";payment_window_minutes:number|null;pending_enabled:boolean;auto_pending_above_minor:number|null;
  pause_enabled:boolean;pause_start:string|null;pause_end:string|null;paused_now:boolean;has_qr:boolean;status:"active"|"disabled";
- position:number;version:number;account_count:number;kind?:string;bank?:BankAccount|null;api?:{configured:boolean;sandbox:boolean;updated_at:string}|null;
+ position:number;version:number;account_count:number;kind?:string;bank?:BankAccount|null;api?:{configured:boolean;sandbox:boolean|null;updated_at:string|null;currency?:string|null;rate_minor?:number|null}|null;
  foreign?:{currency:string;decimals:number;rate_minor:number;account_id:string;network:string;note:string}|null;balance_check?:"off"|"warn"|"pending"};
 export type BankAccount={bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string};
 export type Provider={code:string;name:string;kind:string;types:string[];logo:string|null};
