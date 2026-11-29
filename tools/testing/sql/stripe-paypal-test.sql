@@ -27,3 +27,14 @@ SELECT pg_temp.ok(briofold_api_payment_finish('stripe_api','cs_test_four','Compl
 SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('st-int')::uuid)='completed','checkout paid');
 SELECT pg_temp.ok((SELECT amount_minor=100000 AND currency='USD' AND provider_amount=817 FROM briofold_api_payments WHERE provider_payment_id='cs_test_four'),'Taka and USD both recorded');
 SELECT 'stripe paypal 0290: all checks passed' AS result;
+-- 0291 Cryptomus
+CREATE TEMP TABLE cm AS SELECT briofold_gateway_save('aaaaaaaa-0000-4000-8000-000000000001','live',NULL,'{"provider":"cryptomus_api","type":"api"}',NULL) j;
+INSERT INTO payment_intents(id,merchant_reference,amount_minor,expires_at) VALUES(md5('cm-int')::uuid,'CM-1',50000,now()+interval '1 hour');
+INSERT INTO pg05_checkout_tokens VALUES(md5('cm-tok')||md5('cm-tok2'),'aaaaaaaa-0000-4000-8000-000000000001','live',md5('cm-int')::uuid);
+UPDATE cm SET j=briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,decode(repeat('cd',50),'hex'),false);
+UPDATE cm SET j=briofold_gateway_api_rate_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,12000);
+SELECT pg_temp.ok((SELECT x->>'provider_amount'='417' AND x->>'currency'='USD' FROM jsonb_array_elements(briofold_checkout_gateways(md5('cm-tok')||md5('cm-tok2'))->'apis') x WHERE x->>'provider'='cryptomus_api'),'500 Tk at 120 = 4.17 USD (rounded up)');
+SELECT briofold_api_payment_start(md5('cm-tok')||md5('cm-tok2'),(SELECT (j->>'id')::uuid FROM cm),'BFcccccccccccccccccc',50000);
+SELECT pg_temp.ok(briofold_api_payment_finish('cryptomus_api','BFcccccccccccccccccc','Completed',417,'USD',repeat('b',64))->>'result'='completed','Cryptomus paid');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('cm-int')::uuid)='completed','Cryptomus checkout paid');
+SELECT 'cryptomus 0291: all checks passed' AS result;

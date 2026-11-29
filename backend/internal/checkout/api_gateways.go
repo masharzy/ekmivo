@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/masharzy/briofold/backend/internal/bkashapi"
+	"github.com/masharzy/briofold/backend/internal/cryptomusapi"
 	"github.com/masharzy/briofold/backend/internal/deviceevidence"
 	"github.com/masharzy/briofold/backend/internal/nagadapi"
 	"github.com/masharzy/briofold/backend/internal/paypalapi"
@@ -84,6 +85,13 @@ func validAPICredentials(provider string, raw json.RawMessage) ([]byte, bool, bo
 		return out, c.Sandbox, true
 	case "stripe_api":
 		var c stripeapi.Credentials
+		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
+			return nil, false, false
+		}
+		out, _ := json.Marshal(c)
+		return out, c.Sandbox, true
+	case "cryptomus_api":
+		var c cryptomusapi.Credentials
 		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
 			return nil, false, false
 		}
@@ -178,7 +186,7 @@ func (s *Service) loadAPICheckout(r *http.Request, token, gateway string) (*apiC
 	}
 	var c apiCheckout
 	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &c) != nil || (c.Provider != "bkash_api" && c.Provider != "nagad_api" && c.Provider != "sslcommerz_api" && c.Provider != "paystation_api" &&
-		c.Provider != "stripe_api" && c.Provider != "paypal_api") {
+		c.Provider != "stripe_api" && c.Provider != "paypal_api" && c.Provider != "cryptomus_api") {
 		return nil, errors.New("not found")
 	}
 	c.pool = pool
@@ -221,6 +229,9 @@ func (s *Service) HandlePublicAPIStart(w http.ResponseWriter, r *http.Request) {
 		return
 	case "paypal_api":
 		s.startPayPal(ctx, w, r, c, token, gateway)
+		return
+	case "cryptomus_api":
+		s.startCryptomus(ctx, w, r, c, token, gateway)
 		return
 	}
 	cred, err := s.openAPICredentials(c.WorkspaceID, c.Environment, gateway, c.Sealed)

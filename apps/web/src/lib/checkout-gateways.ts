@@ -57,7 +57,7 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
  const apis:CheckoutApi[]=[];
  for(const raw of Array.isArray(o.apis)?o.apis:[]){
   const x=raw as Record<string,unknown>,l=lines(x?.lines);
-  if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api","paystation_api","stripe_api","paypal_api"].includes(x.provider as string))continue;
+  if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api","paystation_api","stripe_api","paypal_api","cryptomus_api"].includes(x.provider as string))continue;
   const currency=typeof x.currency==="string"&&/^[A-Z]{3}$/.test(x.currency)?x.currency:"BDT";
   const amount=int(x.provider_amount)?x.provider_amount as number:l.payable_minor;
   if(currency!=="BDT"&&amount<1)continue;

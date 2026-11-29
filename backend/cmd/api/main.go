@@ -357,6 +357,8 @@ func newHandlerWithCheckout(repo *authz.Repository, pay *checkout.Service) http.
 	mux.HandleFunc("POST /v1/public/api-gateways/paystation/callback/{token}/{gatewayID}/{invoice}", pay.HandlePayStationCallback)
 	mux.HandleFunc("GET /v1/public/api-gateways/stripe/return/{token}/{gatewayID}", pay.HandleStripeReturn)
 	mux.HandleFunc("GET /v1/public/api-gateways/paypal/return/{token}/{gatewayID}", pay.HandlePayPalReturn)
+	mux.HandleFunc("GET /v1/public/api-gateways/cryptomus/return/{token}/{gatewayID}/{order}", pay.HandleCryptomusReturn)
+	mux.HandleFunc("POST /v1/public/api-gateways/cryptomus/callback/{token}/{gatewayID}/{order}", pay.HandleCryptomusCallback)
 	mux.HandleFunc("GET /v1/public/checkout/{token}/proof", pay.HandlePublicProof)
 	mux.HandleFunc("POST /v1/public/checkout/{token}/proof", pay.HandlePublicProof)
 	mux.HandleFunc("POST /v1/public/checkout/{token}/proof/{part}", pay.HandlePublicProof)

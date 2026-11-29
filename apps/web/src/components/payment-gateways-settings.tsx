@@ -265,6 +265,7 @@ const apiFields:Record<string,{key:string;en:string;bn:string;secret?:boolean;lo
   {key:"app_key",en:"App key",bn:"App key"},{key:"app_secret",en:"App secret",bn:"App secret",secret:true}],
  stripe_api:[{key:"secret_key",en:"Secret key (sk_test_… or sk_live_…)",bn:"Secret key (sk_test_… বা sk_live_…)",secret:true}],
  paypal_api:[{key:"client_id",en:"Client ID",bn:"Client ID"},{key:"client_secret",en:"Client secret",bn:"Client secret",secret:true}],
+ cryptomus_api:[{key:"merchant_id",en:"Merchant UUID",bn:"Merchant UUID"},{key:"api_key",en:"Payment API key",bn:"Payment API key",secret:true}],
  paystation_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"password",en:"Password",bn:"Password",secret:true}],
  sslcommerz_api:[{key:"store_id",en:"Store ID",bn:"Store ID"},{key:"store_password",en:"Store password",bn:"Store password",secret:true}],
  nagad_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"merchant_number",en:"Merchant number",bn:"Merchant নম্বর"},
@@ -273,13 +274,13 @@ function GatewayApi({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canMana
  call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
  const t=(en:string,b:string)=>bn?b:en;
  const fields=apiFields[g.provider]??[];
- const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":g.provider==="paystation_api"?"PayStation":g.provider==="stripe_api"?"Stripe":g.provider==="paypal_api"?"PayPal":"bKash";
+ const name=g.provider==="nagad_api"?"Nagad":g.provider==="sslcommerz_api"?"SSLCommerz":g.provider==="paystation_api"?"PayStation":g.provider==="stripe_api"?"Stripe":g.provider==="paypal_api"?"PayPal":g.provider==="cryptomus_api"?"Cryptomus":"bKash";
  const empty=Object.fromEntries(fields.map(f=>[f.key,""])) as Record<string,string>;
  const [f,setF]=useState(empty),[sandbox,setSandbox]=useState(g.api?.sandbox??true);
  const ro=!canManage||busy;
  const ready=fields.length>0&&fields.every(x=>f[x.key]?.trim());
  // Stripe/PayPal charge in USD at the shop's own rate (owner 2026-11-29).
- const usd=g.provider==="stripe_api"||g.provider==="paypal_api";
+ const usd=g.provider==="stripe_api"||g.provider==="paypal_api"||g.provider==="cryptomus_api";
  const [rateText,setRateText]=useState(g.api?.rate_minor?takaText(g.api.rate_minor):"");
  const rate=parseTaka(rateText);
  return <>
