@@ -67,3 +67,14 @@ test("every checkout layout shows the gateway parts and the amount to send",()=>
  assert.match(gw,/p\.action==="cashout"/,"Official theme says Cash Out for agent numbers");
  assert.match(proof,/trxResultNote\(status\.trx_result,bn\)/,"TrxID result shown after the proof");
 });
+
+test("every MFS wallet can be shown; only the original three have brand colours",()=>{
+ const mark=web("components/provider-mark.tsx"),themed=web("components/themed-checkout.tsx"),gw=web("components/gateway-checkout.tsx");
+ for(const m of ["bkash","nagad","rocket","upay","tap","okwallet","cellfin","mcash","ipay","pathaopay","telecash","tallypay","dgepay"]){
+  assert.match(mark,new RegExp(`"${m}"`),m+" in the wallet list");
+  assert.match(themed,new RegExp(`${m}:`),m+" has colours");
+ }
+ assert.match(themed,/upay:neutralPair/,"no invented brand colour for new wallets");
+ assert.match(gw,/brand\[m\]\?\?\{c:"#2B2D3A"/);
+ assert.match(web("components/checkout-experience.tsx"),/\(selectedMethod==="bkash"\|\|selectedMethod==="nagad"\)&&<div className="provider-instruction-graphic/,"send-money animation only where we have it");
+});

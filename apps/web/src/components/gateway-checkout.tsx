@@ -6,16 +6,14 @@ import {useRef,useState,type CSSProperties,type FormEvent,type ReactNode} from "
 import {CheckoutReturn} from "./checkout-return";
 import {compactOrderReference} from "../lib/checkout-return";
 import type {CheckoutThemeConfig} from "../lib/checkout-theme";
-import {type PayMethod} from "./provider-mark";
+import {type PayMethod,payMethods,payNames,payNamesBn,walletLogo} from "./provider-mark";
 import type {ThemeStep} from "./themed-checkout";
 import "./gateway-checkout.css";
 
-const W:Record<PayMethod,{c:string;p2:string;bn:string;en:string}>={
- bkash:{c:"#E2136E",p2:"#C9105F",bn:"বিকাশ",en:"bKash"},
- nagad:{c:"#CE1319",p2:"#8E0E13",bn:"নগদ",en:"Nagad"},
- rocket:{c:"#8C3494",p2:"#5F2270",bn:"রকেট",en:"Rocket"},
-};
-const logo=(m:PayMethod)=>`/payment-assets/gw-${m}.png`;
+const brand:Partial<Record<PayMethod,{c:string;p2:string}>>={bkash:{c:"#E2136E",p2:"#C9105F"},nagad:{c:"#CE1319",p2:"#8E0E13"},rocket:{c:"#8C3494",p2:"#5F2270"}};
+// Phase 7b: the other wallets use the neutral colours and their own logo file (no invented brand colours).
+const W=Object.fromEntries(payMethods.map(m=>[m,{...(brand[m]??{c:"#2B2D3A",p2:"#15161C"}),bn:payNamesBn[m],en:payNames[m]}])) as Record<PayMethod,{c:string;p2:string;bn:string;en:string}>;
+const logo=(m:PayMethod)=>brand[m]?`/payment-assets/gw-${m}.png`:walletLogo(m)??"";
 export type GatewayTile={id:string;method:PayMethod;ready?:boolean};
 export type GatewayField={key:"name"|"email"|"addr"|"note";value:string};
 

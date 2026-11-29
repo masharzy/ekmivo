@@ -827,3 +827,12 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   three, checkout states unchanged.
 - Not yet: iPay, TeleCash, TallyPay, DGEPay have no public template, so their rules are untested guesses
   (same flex rule); the web checkout and dashboard still show only bKash/Nagad/Rocket tiles (Phase 7b).
+
+## Payment automation Phase 7b: every MFS wallet on the checkout — 2026-11-29 (same flag)
+- Done: `provider-mark.tsx` lists all 13 wallets (English and Bangla names, logo/icon helpers); checkout tiles,
+  Classic/Official/other themes and the success page show any of them. The original three keep their brand
+  colours; the others use the existing neutral colours (no invented brand colours) and their logo file
+  (TallyPay and DGEPay have no logo yet: name or initial instead). The send-money animation shows only for
+  bKash/Nagad (the only ones we have). The server sends the new wallets only with the flag on.
+- Evidence: contract test (13 wallets, neutral colours, animation rule) + existing checkout contract tests.
+- Open: brand colours for the new wallets (owner to approve), TallyPay/DGEPay logos.

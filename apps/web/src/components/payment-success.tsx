@@ -1,10 +1,10 @@
 "use client";
 import {CheckoutReturn} from "./checkout-return";
 import {checkoutReturnUrl} from "../lib/checkout-return";
-import {ProviderMark,type PayMethod} from "./provider-mark";
+import {ProviderMark,payNames,type PayMethod} from "./provider-mark";
 export function PaymentSuccess({method,returnUrl,bn,store,origin}:{method:PayMethod;returnUrl?:string;bn:boolean;store:string;origin?:string}){
  const destination=checkoutReturnUrl("completed",origin,returnUrl);
- const provider=method==="bkash"?"bKash":method==="nagad"?"Nagad":"Rocket";
+ const provider=payNames[method];
  const nagad=method==="nagad";
  return <main className={"ek-payment-success ek-payment-success-"+method+(nagad?" is-nagad":"")} role="status" aria-live="polite">
   <div className="ek-success-shell">
