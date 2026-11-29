@@ -745,3 +745,22 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   to pay refused, paused data, grants) + Go flag test. Applied on the Neon copy of live: intent states
   unchanged (27 cancelled, 9 completed, 35 expired), no attempt got lines.
 - Next: 5b checkout page UI in each theme.
+
+## Payment automation Phase 5b: checkout page parts in every theme — 2026-11-29 (PARTIAL, same flag)
+- Done: `checkout-gateway-notes.tsx` (+ module CSS, data-skin themed / gateway / classic) wired into all three
+  checkout layouts (every ThemedCheckout theme, the Official gateway theme, the page without a theme);
+  `GET /api/checkout/{token}/gateways` proxy; `src/lib/checkout-gateways.ts` (strict parse, lines must add up).
+  - Pick step: picked number's charge/discount lines, "TrxID needed" note, closed hours ("open again from
+    HH:MM") / limit / amount notices; a closed gateway cannot be paid.
+  - Send step: heading and copy button use what to send (1020, not 1000), lines, Send Money / Cash Out /
+    Payment instruction by number type (Official theme heading too), TrxID-only rule, countdown uses the
+    shorter of checkout expiry and the number's payment window.
+  - Proof panel: TrxID result (matched / Pending / mismatch / SMS not yet), never "contact support".
+  - Flag off: Go 404 -> hook returns null -> page unchanged.
+- Evidence: `scripts/checkout-gateways-contract.test.mjs` (parse, lines, notes, window, TrxID texts, wiring
+  in every layout); `docs/evidence/payment-phase5b/sheet-360.png` and `sheet-412.png`: each theme's real CSS
+  with the new markup rendered in headless Chrome (English; no Bangla font in this machine). These are a CSS
+  harness (`render-harness.py`), not the live page: web deps cannot be installed here, CI does the build.
+- Missing (labelled): QR image on checkout (no QR upload/serve yet; Phase 6 gateway settings page adds
+  upload), theme editor preview (`checkout-preview.ts`) does not show the new parts yet, live-page
+  screenshots wait for sandbox with the flag on.
