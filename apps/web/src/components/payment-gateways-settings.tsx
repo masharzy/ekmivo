@@ -106,7 +106,7 @@ export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{
       <button type="button" className="ib" onClick={()=>setAdding(false)}>{t("Cancel","বাতিল")}</button></span>
     </span>}</div>}
   </div></div>}
-  {current&&form&&<GatewayEditor key={current.id} g={current} form={form} setForm={setForm} tab={tab} setTab={setTab} bad={bad} bn={bn}
+  {current&&form&&<GatewayEditor key={current.id} g={current} qrSrc={`/api/gateway-qr/${workspaceId}/${current.id}?environment=${env}`} form={form} setForm={setForm} tab={tab} setTab={setTab} bad={bad} bn={bn}
    canManage={canManage} busy={busy} onSave={save} onClose={()=>setOpen(null)} call={call} run={run} gateways={items??[]}/>}
  </section></div>;
 }
@@ -118,7 +118,7 @@ function tabOf(f:FieldError):Tab{
  return "general";
 }
 
-function GatewayEditor({g,form,setForm,tab,setTab,bad,bn,canManage,busy,onSave,onClose,call,run,gateways}:{g:Gateway;form:GatewayForm;
+function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,onSave,onClose,call,run,gateways}:{g:Gateway;qrSrc:string;form:GatewayForm;
  setForm:(f:GatewayForm)=>void;tab:Tab;setTab:(t:Tab)=>void;bad:FieldError|null;bn:boolean;canManage:boolean;busy:boolean;
  onSave:()=>void;onClose:()=>void;call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>;gateways:Gateway[]}){
  const t=(en:string,b:string)=>bn?b:en;
@@ -137,7 +137,8 @@ function GatewayEditor({g,form,setForm,tab,setTab,bad,bn,canManage,busy,onSave,o
    <div className={styles.grid2}>{field("min",t("Minimum amount (৳)","সর্বনিম্ন অঙ্ক (৳)"),none)}{field("max",t("Maximum amount (৳)","সর্বোচ্চ অঙ্ক (৳)"),none)}</div>
    <div className={styles.grid2}>{field("fixed_discount",t("Fixed discount (৳)","নির্দিষ্ট ছাড় (৳)"),"0")}{field("percent_discount",t("Discount (%)","ছাড় (%)"),"0")}</div>
    <div className={styles.grid2}>{field("fixed_charge",t("Fixed charge (৳)","নির্দিষ্ট চার্জ (৳)"),"0")}{field("percent_charge",t("Charge (%)","চার্জ (%)"),"0")}</div>
-   <p className={styles.hint}>{t("Charge and discount are shown to the customer as separate lines. The order is paid at its own amount.","চার্জ আর ছাড় কাস্টমারকে আলাদা লাইনে দেখানো হয়। অর্ডার নিজের অঙ্কেই পরিশোধিত হয়।")}</p></>}
+   <p className={styles.hint}>{t("Charge and discount are shown to the customer as separate lines. The order is paid at its own amount.","চার্জ আর ছাড় কাস্টমারকে আলাদা লাইনে দেখানো হয়। অর্ডার নিজের অঙ্কেই পরিশোধিত হয়।")}</p>
+   <GatewayQR g={g} src={qrSrc} bn={bn} canManage={canManage} busy={busy} run={run}/></>}
   {tab==="numbers"&&<GatewayNumbers g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run} gateways={gateways}/>}
   {tab==="verification"&&<>
    <label className={styles.field}>{t("Verification method","যাচাইয়ের পদ্ধতি")}<select value={form.verify_method} disabled={ro} onChange={e=>set("verify_method",e.target.value as GatewayForm["verify_method"])}>
@@ -201,4 +202,22 @@ function GatewayNumbers({g,bn,canManage,busy,call,run,gateways}:{g:Gateway;bn:bo
     <option value="">{t("Choose…","বাছুন…")}</option>{others.map(a=><option key={a.id} value={a.id}>…{a.suffix}{a.label?" · "+a.label:""} — {a.gateway}</option>)}</select></label>}
   <p className={styles.hint}>{t("New numbers are added in the list below. Numbers take turns: the one used longest ago goes next.","নতুন নম্বর নিচের তালিকায় যোগ করুন। নম্বরগুলো পালা করে দেওয়া হয়: যেটা সবচেয়ে আগে ব্যবহার হয়েছে সেটা পরে আসে।")}</p>
  </>;
+}
+
+// QR code of the gateway (Phase 6c): shown on the checkout after the customer picks a number of this gateway.
+function GatewayQR({g,src,bn,canManage,busy,run}:{g:Gateway;src:string;bn:boolean;canManage:boolean;busy:boolean;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const file=useRef<HTMLInputElement>(null);
+ async function send(body?:File){
+  const r=await fetch(src+(body?"":"&clear=1"),{method:"POST",body:body??undefined,headers:body?{"Content-Type":"application/octet-stream"}:undefined});
+  if(!r.ok){const b=await r.json().catch(()=>null);throw Error(b?.code||b?.error?.code||"INVALID_GATEWAY")}
+ }
+ return <div className={styles.field}>{t("QR code","QR কোড")}
+  {g.has_qr&&/* eslint-disable-next-line @next/next/no-img-element */<img src={src+"&v="+g.version} alt={t("Gateway QR code","গেটওয়ের QR কোড")} width={120} height={120} style={{background:"#fff",padding:6,borderRadius:8,border:"1px solid var(--line)"}}/>}
+  {canManage&&<span className={styles.foot}>
+   <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void run(()=>send(f),t("QR saved.","QR সংরক্ষিত।"))}}/>
+   <button type="button" className="ib" disabled={busy} onClick={()=>file.current?.click()}>{g.has_qr?t("Replace QR","QR বদলান"):t("Upload QR","QR আপলোড")}</button>
+   {g.has_qr&&<button type="button" className="ib" disabled={busy} onClick={()=>void run(()=>send(),t("QR removed.","QR সরানো হয়েছে।"))}>{t("Remove","সরান")}</button>}</span>}
+  <span className={styles.hint}>{t("PNG or JPG, up to 2 MB. Customers see it after choosing a number of this gateway.","PNG বা JPG, সর্বোচ্চ ২ MB। এই গেটওয়ের নম্বর বাছার পর কাস্টমার দেখবেন।")}</span>
+ </div>;
 }

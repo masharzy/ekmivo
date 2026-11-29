@@ -796,3 +796,15 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   attach, manual record, twice refused), contract test for wiring. Applied on the Neon copy of live: the
   owner's shop shows 9 unclaimed payments from the last 30 days (counts only; nothing attached).
 - Still open in Phase 6: QR upload for gateways (checkout QR image).
+
+## Payment automation Phase 6c: gateway QR code — 2026-11-29 (same flag)
+- Done: `0281_gateway_qr.sql` (PNG kept in `briofold_gateway_qr` until object storage exists; qr_object_key
+  names it), Go `GET/POST /gateway-qr/{id}`, `POST /gateway-qr/{id}/clear`, public `GET /checkout/{token}/qr`
+  (only for the picked number's gateway while awaiting payment). The upload is decoded and written again as
+  a fresh PNG (JPEG/PNG in, 32 px to 4 MP, at most 2 MB in / 512 KB stored). Dashboard: upload / replace /
+  remove in the gateway editor (General tab) through a binary proxy; checkout: QR tile under the lines in
+  every theme ("you can also scan it").
+- Evidence: `tools/testing/sql/gateway-qr-test.sql` (non-PNG refused, set/get, not before a pick, served after,
+  cleared), Go `TestCleanQRImage`, contract tests. Applied on the Neon copy of live (no QR rows).
+- Phase 6 is now complete except: SMS Data does not mark SMS held by a Pending case (small, open), live
+  screenshots wait for sandbox with the flag on.

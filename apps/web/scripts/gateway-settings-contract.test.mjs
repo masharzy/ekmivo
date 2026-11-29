@@ -63,3 +63,13 @@ test("unclaimed money is attached by order reference through the Go API",()=>{
  assert.match(proxy,/unclaimed-payments\(\?:\\\/\[0-9a-f-\]\{36\}\\\/attach\)\?/);
  assert.doesNotMatch(page,/payer_hmac|provider_reference/);
 });
+
+test("gateway QR: binary proxies, upload in the editor, shown on checkout",()=>{
+ const dash=web("app/api/gateway-qr/[workspace]/[gateway]/route.ts"),pub=web("app/api/checkout/[token]/qr/route.ts");
+ assert.match(dash,/request\.headers\.get\("origin"\)!==origin\.origin/,"uploads need same origin");
+ assert.match(dash,/2\*1024\*1024/,"2 MB limit");
+ assert.match(dash,/\/gateway-qr\/\$\{gateway\}\$\{clear\?"\/clear":""\}/);
+ assert.match(pub,/\/v1\/public\/checkout\/"\+token\+"\/qr"/);
+ assert.match(web("components/payment-gateways-settings.tsx"),/<GatewayQR g=\{g\} src=\{qrSrc\}/);
+ assert.match(web("components/checkout-gateway-notes.tsx"),/a\.has_qr&&token&&/);
+});

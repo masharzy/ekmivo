@@ -34,13 +34,15 @@ export function GatewayPickNotes({gateway,bn,look:skin}:{gateway:CheckoutGateway
 }
 
 // After the number is picked: what to send, line by line, which option to use, and the TrxID rule.
-export function GatewaySendNotes({data,bn,look:skin}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin}){
+export function GatewaySendNotes({data,bn,look:skin,token}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin;token?:string}){
  const a=data?.attempt;
  if(!a)return null;
  const how=sendInstruction(a.type,bn);
  return <div className={styles.notes} data-skin={skin} data-testid="checkout-gateway-send-notes">
   <Lines lines={a} bn={bn}/>
   {how&&<p className={styles.tip}>{how}</p>}
+  {a.has_qr&&token&&<figure className={styles.qr}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={"/api/checkout/"+token+"/qr"} alt={bn?"পেমেন্টের QR কোড":"Payment QR code"} width={168} height={168} loading="lazy"/>
+   <figcaption className={styles.tip}>{bn?"অ্যাপে স্ক্যান করেও পাঠাতে পারেন।":"You can also scan it in your app."}</figcaption></figure>}
   {a.verify_method==="trx_id"&&<p className={styles.warn}>{bn?"এই নম্বরে পেমেন্ট নিশ্চিত হয় শুধু TrxID দিলে। টাকা পাঠিয়ে নিচে TrxID দিন।":"Payments to this number are confirmed only with the TrxID. After sending, enter the TrxID below."}</p>}
  </div>;
 }
