@@ -175,7 +175,7 @@ func (r ParserRule) Validate() error {
 			return e
 		}
 	}
-	if r.ID == "" || r.Version < 1 || r.Source == "" || (r.Method != "bkash" && r.Method != "nagad" && r.Method != "rocket" && r.Method != "bank" && r.Method != "other") || r.TimeLayout == "" || (r.Precision != "second" && r.Precision != "minute") {
+	if r.ID == "" || r.Version < 1 || r.Source == "" || !ValidMethod(r.Method) || r.TimeLayout == "" || (r.Precision != "second" && r.Precision != "minute") {
 		return errors.New("invalid parser rule")
 	}
 	expression, e := regexp.Compile(r.Pattern)

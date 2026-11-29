@@ -32,7 +32,7 @@ func (s *Service) HandleTransactionLookup(w http.ResponseWriter, r *http.Request
  input.TransactionID=strings.TrimSpace(input.TransactionID)
  input.Provider=strings.ToLower(strings.TrimSpace(input.Provider))
  if !merchantTrxIDPattern.MatchString(input.TransactionID) ||
-  (input.Provider!="bkash" && input.Provider!="nagad" && input.Provider!="rocket") ||
+  !isMFSMethod(input.Provider) ||
   input.AmountMinor<=0 { fail(w, 422, "INVALID_TRANSACTION_LOOKUP"); return }
  hash:=deviceevidence.Identity(s.PayerKey, "receipt|"+input.Provider+"|"+input.TransactionID)
  var raw []byte

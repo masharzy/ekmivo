@@ -397,7 +397,7 @@ func (s *Service) HandlePhysicalDevice(w http.ResponseWriter, r *http.Request, r
 		// of a receipt format or a promise that payment matching is ready.
 		// Only approved provider labels are forwarded after explicit handset consent.
 		// Payment account count and SIM mapping are not a reason to discard SMS.
-		allowedSources := []string{"bKash", "NAGAD", "Rocket"}
+		allowedSources := forwardSenders()
 		// A configured receiving method permits narrow collection, not paid status.
 		// Backend parser readiness is separate, and no financial destination
 		// number/account identifier is returned to the phone.

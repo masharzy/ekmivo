@@ -50,7 +50,7 @@ func flexSMSRules() []deviceevidence.ParserRule {
 // No merchant-created parser or customer-entered TrxID is required.
 func builtinSMSRules() []deviceevidence.ParserRule {
 	if smsFlexEnabled() {
-		return flexSMSRules()
+		return append(flexSMSRules(), providerFlexRules()...)
 	}
 	const payer = `(?:\+?88)?01[3-9][0-9]{8}`
 	const amount = `[0-9]{1,10}(?:\.[0-9]{1,2})?`
@@ -87,5 +87,5 @@ func builtinSMSRules() []deviceevidence.ParserRule {
 		money.AmountGrouping = true
 		rules = append(rules, money)
 	}
-	return rules
+	return append(rules, providerFlexRules()...)
 }

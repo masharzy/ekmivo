@@ -169,7 +169,7 @@ func (s *Service) trxRefs(typed string) []string {
 		forms = append(forms, up)
 	}
 	var refs []string
-	for _, method := range []string{"bkash", "nagad", "rocket"} {
+	for _, method := range mfsMethods() {
 		for _, f := range forms {
 			refs = append(refs, deviceevidence.Identity(s.PayerKey, "receipt|"+method+"|"+f))
 		}
