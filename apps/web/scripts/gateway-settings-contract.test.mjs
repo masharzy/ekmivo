@@ -82,3 +82,10 @@ test("bank gateways: account tab, receipt flow on the checkout",()=>{
  assert.match(notes,/\{proof\}/,"receipt upload comes with the bank details");
  assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank\)/);
 });
+
+test("balance chain: gateway setting and warnings list behind the flags",()=>{
+ const page=web("components/payment-gateways-settings.tsx"),pending=web("components/payment-pending.tsx");
+ assert.match(page,/<option value="pending">\{t\("Send to Pending"/);
+ assert.match(pending,/\/balance-warnings\?environment=/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|balance-warnings\)/);
+});

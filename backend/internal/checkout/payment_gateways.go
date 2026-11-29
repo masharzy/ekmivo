@@ -36,6 +36,7 @@ import (
 //	POST  /v1/workspaces/{ws}/payment-reviews/{review}/approve       {"intent_id":"..."} (empty = suggested)
 //	POST  /v1/workspaces/{ws}/payment-reviews/{review}/reject        {"reason":"..."}
 //	GET   /v1/workspaces/{ws}/unclaimed-payments                     money that paid nothing (Phase 6b)
+//	GET   /v1/workspaces/{ws}/balance-warnings                       receipts whose balance breaks the chain (Phase 10a)
 //	POST  /v1/workspaces/{ws}/unclaimed-payments/{sms}/attach        {"reference":"ORDER-1"}
 //
 // Reading needs payments:read. Changes need a signed-in owner or admin
@@ -102,6 +103,8 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 	err := s.scoped(r.Context(), ws, realm, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		switch {
+		case read && strings.HasSuffix(r.URL.Path, "/balance-warnings"):
+			return tx.QueryRow(ctx, "SELECT briofold_balance_warnings($1::uuid,$2)", ws, realm).Scan(&raw)
 		case read && strings.HasSuffix(r.URL.Path, "/unclaimed-payments"):
 			return tx.QueryRow(ctx, "SELECT briofold_unclaimed_list($1::uuid,$2)", ws, realm).Scan(&raw)
 		case r.Method == "POST" && review != "" && action == "attach" && strings.Contains(r.URL.Path, "/unclaimed-payments/"):
