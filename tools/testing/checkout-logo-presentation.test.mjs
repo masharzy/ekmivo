@@ -35,7 +35,8 @@ test("live theme and editor expose the same logo controls",()=>{
  for(const key of ["radius","position","invert"])assert.ok(config.includes(key));
  assert.ok(live.includes('data-logo-position={config.store.position}'));
  assert.ok(live.includes('data-logo-invert={config.store.invert'),"invert is the Store's choice in every theme (#190)");
- assert.ok(live.includes("-icon.png"));
+ // Phase 7b: wallet icons come from provider-mark's walletIcon (bKash/Nagad/Rocket keep their -icon.png).
+ assert.ok(live.includes("walletIcon(method)")&&read("../../apps/web/src/components/provider-mark.tsx").includes("-icon.png"));
  assert.ok(styles.includes("tk-mk.has-logo{background:transparent!important"));
  assert.ok(styles.includes('[data-logo-invert="true"] .tk-mk.has-logo img{filter:invert(1)}'));
  const store=read("../../apps/web/src/components/store-profile-editor.tsx");
