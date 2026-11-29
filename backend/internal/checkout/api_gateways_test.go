@@ -14,7 +14,17 @@ func TestAPICredentialsSealedPerGateway(t *testing.T) {
 	s := &Service{Pipeline: &Pipeline{Key: bytes.Repeat([]byte{7}, 32)}}
 	c := bkashapi.Credentials{Username: "u", Password: "p", AppKey: "k", AppSecret: "s", Sandbox: true}
 	ws, gw := "aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002"
-	sealed, err := s.sealAPICredentials(ws, "live", gw, c)
+	plain, sandbox, ok := validAPICredentials("bkash_api", []byte(`{"username":"u","password":"p","app_key":"k","app_secret":"s","sandbox":true}`))
+	if !ok || !sandbox {
+		t.Fatal("valid bKash credentials refused")
+	}
+	if _, _, ok := validAPICredentials("nagad_api", []byte(`{"merchant_id":"1"}`)); ok {
+		t.Fatal("Nagad credentials without keys accepted")
+	}
+	if _, _, ok := validAPICredentials("bkash", []byte(`{}`)); ok {
+		t.Fatal("wallet provider accepted as API")
+	}
+	sealed, err := s.sealAPICredentials(ws, "live", gw, plain)
 	if err != nil || bytes.Contains(sealed, []byte(`"p"`)) {
 		t.Fatalf("seal: %v", err)
 	}
@@ -43,5 +53,21 @@ func TestBkashCallbackOffWhileFlagOff(t *testing.T) {
 	s.HandlePublicAPIStart(rec, httptest.NewRequest("POST", "/v1/public/checkout/x/api/y", nil))
 	if rec.Code != 404 {
 		t.Fatalf("start while off: %d", rec.Code)
+	}
+}
+
+func TestCustomerIPv4(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "198.51.100.4:5555"
+	if customerIPv4(r) != "198.51.100.4" {
+		t.Fatal(customerIPv4(r))
+	}
+	r.Header.Set("X-Forwarded-For", "203.0.113.9, 10.0.0.1")
+	if customerIPv4(r) != "203.0.113.9" {
+		t.Fatal(customerIPv4(r))
+	}
+	r.Header.Set("X-Forwarded-For", "2001:db8::1")
+	if customerIPv4(r) != "198.51.100.4" {
+		t.Fatal(customerIPv4(r))
 	}
 }

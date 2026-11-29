@@ -866,6 +866,14 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11b: Nagad API — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner 2026-11-29 20:54: order agreed — Nagad API, then SSLCommerz, then Upay/DgePay/PayStation, crypto/USD last (after the rate decision); then Phase 12.
+- Done: migration `0286_nagad_api.sql` (provider `nagad_api`; `briofold_gateway_api_provider` scoped lookup so the API checks the right credentials before sealing). Same money rule as 0285: confirmed only for Nagad verify status Success (stored as Completed) and the exact amount, once.
+- Go: `backend/internal/nagadapi` (initialize + complete with RSA-encrypted, merchant-signed sensitiveData; Nagad's answers decrypted and signature-checked; verify), `checkout/api_gateways.go` generalized per provider, `GET /v1/public/api-gateways/nagad/callback/{token}/{gatewayID}` (always re-verifies with Nagad; query string not trusted), X-KM-IP-V4 from the customer address.
+- Web: API credentials tab shows fields per provider (Nagad: merchant ID, number, private key, Nagad public key); checkout button names the provider; start route follows only bKash/Nagad pages.
+- Evidence: `nagadapi/client_test.go` against a fake Nagad (encryption, merchant signature, Nagad signature, forged answer refused) — ran locally, pass; SQL suite 0272–0286 twice, pass; contract test. Applied on the Neon test branch.
+- Open: Nagad base URLs and API version from Nagad's published guide (guess until the sandbox confirms); needs Nagad merchant sandbox credentials. Sandbox payment page is plain http (allowed only for sandbox.mynagad.com).
+
 ## Payment automation Phase 11a: bKash API Checkout — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 Owner decision 2026-11-29: Phase 11 starts with bKash API Checkout (Tokenized).
 - Done: migration `0285_api_gateways.sql` (provider `bkash_api`, kind `api`; `briofold_gateway_api` holds AES-GCM sealed merchant credentials, bound to workspace|realm|gateway, key only on the API server; `briofold_api_payments` one row per bKash paymentID; `briofold_api_payment_finish` confirms the checkout (proof `approved`, reason `api_bkash_api`) only for status Completed AND the exact payable amount, once; less money, failed, or paid twice never touch the checkout; checkout data gains `apis`, gateway JSON gains `api` = configured/sandbox only, never the secrets).

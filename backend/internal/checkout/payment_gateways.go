@@ -11,8 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/masharzy/briofold/backend/internal/bkashapi"
 )
 
 // Payment gateways, Phase 1 of payment automation (owner decision 2026-11-26).
@@ -174,15 +172,22 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 			var sealed any
 			sandbox := true
 			if len(body.Credentials) > 0 && string(body.Credentials) != "null" {
-				var c bkashapi.Credentials
-				if json.Unmarshal(body.Credentials, &c) != nil || !c.Valid() {
+				var provider *string
+				if err := tx.QueryRow(ctx, "SELECT briofold_gateway_api_provider($1::uuid,$2,$3::uuid)", ws, realm, id).Scan(&provider); err != nil {
+					return err
+				}
+				if provider == nil {
 					return errGatewayInput
 				}
-				out, err := s.sealAPICredentials(ws, realm, id, c)
+				plain, sb, ok := validAPICredentials(*provider, body.Credentials)
+				if !ok {
+					return errGatewayInput
+				}
+				out, err := s.sealAPICredentials(ws, realm, id, plain)
 				if err != nil {
 					return err
 				}
-				sealed, sandbox = out, c.Sandbox
+				sealed, sandbox = out, sb
 			}
 			return tx.QueryRow(ctx, "SELECT briofold_gateway_api_set($1::uuid,$2,$3::uuid,$4::bytea,$5)", ws, realm, id, sealed, sandbox).Scan(&raw)
 		case r.Method == "POST" && id != "" && action == "bank":

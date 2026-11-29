@@ -235,21 +235,28 @@ function GatewayQR({g,src,bn,canManage,busy,run}:{g:Gateway;src:string;bn:boolea
 
 // Bank account shown to customers on the checkout (Phase 8a). "Other bank" needs the bank's name.
 // Merchant credentials are write-only: the API seals them and never sends them back, only "configured".
+const apiFields:Record<string,{key:string;en:string;bn:string;secret?:boolean;long?:boolean}[]>={
+ bkash_api:[{key:"username",en:"Username",bn:"Username"},{key:"password",en:"Password",bn:"Password",secret:true},
+  {key:"app_key",en:"App key",bn:"App key"},{key:"app_secret",en:"App secret",bn:"App secret",secret:true}],
+ nagad_api:[{key:"merchant_id",en:"Merchant ID",bn:"Merchant ID"},{key:"merchant_number",en:"Merchant number",bn:"Merchant নম্বর"},
+  {key:"private_key",en:"Merchant private key",bn:"Merchant private key",secret:true,long:true},{key:"nagad_public_key",en:"Nagad public key",bn:"Nagad public key",long:true}]};
 function GatewayApi({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canManage:boolean;busy:boolean;
  call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
  const t=(en:string,b:string)=>bn?b:en;
- const empty={username:"",password:"",app_key:"",app_secret:""};
+ const fields=apiFields[g.provider]??[];
+ const name=g.provider==="nagad_api"?"Nagad":"bKash";
+ const empty=Object.fromEntries(fields.map(f=>[f.key,""])) as Record<string,string>;
  const [f,setF]=useState(empty),[sandbox,setSandbox]=useState(g.api?.sandbox??true);
  const ro=!canManage||busy;
- const input=(k:keyof typeof empty,label:string,secret=false)=><label className={styles.field}>{label}<input type={secret?"password":"text"} autoComplete="off" value={f[k]} disabled={ro} onChange={e=>setF({...f,[k]:e.target.value})}/></label>;
- const ready=Object.values(f).every(v=>v.trim());
+ const ready=fields.length>0&&fields.every(x=>f[x.key]?.trim());
  return <>
-  <p className={styles.hint}>{g.api?.configured?t("Credentials are saved"+(g.api.sandbox?" (sandbox).":" (live).")+" Enter them again only to replace them.","তথ্য সংরক্ষিত আছে"+(g.api.sandbox?" (sandbox)।":" (live)।")+" বদলাতে চাইলে আবার দিন।"):t("Enter the merchant credentials bKash gave you. They are stored encrypted and never shown again.","bKash যে merchant তথ্য দিয়েছে তা দিন। এগুলো এনক্রিপ্ট করে রাখা হয়, আর কখনো দেখানো হয় না।")}</p>
-  <div className={styles.grid2}>{input("username",t("Username","Username"))}{input("password",t("Password","Password"),true)}</div>
-  <div className={styles.grid2}>{input("app_key",t("App key","App key"))}{input("app_secret",t("App secret","App secret"),true)}</div>
+  <p className={styles.hint}>{g.api?.configured?t("Credentials are saved"+(g.api.sandbox?" (sandbox).":" (live).")+" Enter them again only to replace them.","তথ্য সংরক্ষিত আছে"+(g.api.sandbox?" (sandbox)।":" (live)।")+" বদলাতে চাইলে আবার দিন।"):t("Enter the merchant credentials "+name+" gave you. They are stored encrypted and never shown again.",name+" যে merchant তথ্য দিয়েছে তা দিন। এগুলো এনক্রিপ্ট করে রাখা হয়, আর কখনো দেখানো হয় না।")}</p>
+  <div className={styles.grid2}>{fields.map(x=><label key={x.key} className={styles.field}>{t(x.en,x.bn)}{x.long
+   ?<textarea autoComplete="off" spellCheck={false} rows={4} value={f[x.key]} disabled={ro} onChange={e=>setF({...f,[x.key]:e.target.value})}/>
+   :<input type={x.secret?"password":"text"} autoComplete="off" value={f[x.key]} disabled={ro} onChange={e=>setF({...f,[x.key]:e.target.value})}/>}</label>)}</div>
   <label className={styles.field}>{t("Environment","পরিবেশ")}<select value={sandbox?"sandbox":"live"} disabled={ro} onChange={e=>setSandbox(e.target.value==="sandbox")}>
-   <option value="sandbox">{t("bKash sandbox (test)","bKash sandbox (টেস্ট)")}</option><option value="live">{t("bKash live","bKash live")}</option></select></label>
-  <p className={styles.hint}>{t("The customer pays on bKash's page. The checkout is confirmed only when bKash reports the payment completed for the exact amount.","কাস্টমার bKash-এর পেজে পরিশোধ করবেন। bKash ঠিক অঙ্কে পেমেন্ট সম্পন্ন বললে তবেই checkout নিশ্চিত হবে।")}</p>
+   <option value="sandbox">{t(name+" sandbox (test)",name+" sandbox (টেস্ট)")}</option><option value="live">{t(name+" live",name+" live")}</option></select></label>
+  <p className={styles.hint}>{t("The customer pays on "+name+"'s page. The checkout is confirmed only when "+name+" reports the payment completed for the exact amount.","কাস্টমার "+name+"-এর পেজে পরিশোধ করবেন। "+name+" ঠিক অঙ্কে পেমেন্ট সম্পন্ন বললে তবেই checkout নিশ্চিত হবে।")}</p>
   {canManage&&<span className={styles.foot}>
    <button type="button" className="ib pri" disabled={busy||!ready} onClick={()=>void run(()=>call(`gateways/${g.id}/api`,{method:"POST",body:JSON.stringify({credentials:{...f,sandbox}})}).then(()=>setF(empty)),t("Credentials saved.","তথ্য সংরক্ষিত।"))}>{t("Save credentials","তথ্য সংরক্ষণ")}</button>
    {g.api?.configured&&<button type="button" className="ib" disabled={busy} onClick={()=>void run(()=>call(`gateways/${g.id}/api`,{method:"POST",body:JSON.stringify({credentials:null})}),t("Credentials removed.","তথ্য মুছে ফেলা হয়েছে।"))}>{t("Remove","মুছুন")}</button>}
