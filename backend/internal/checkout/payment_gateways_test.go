@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/masharzy/briofold/backend/internal/deviceevidence"
 )
 
 func TestPaymentGatewaysFlagOffIsNotFound(t *testing.T) {
@@ -72,5 +73,38 @@ func TestPaymentGatewaysHandlerHasNoMoneyOrLogging(t *testing.T) {
 		if !strings.Contains(text, fn) {
 			t.Fatalf("handler does not call %s", fn)
 		}
+	}
+}
+
+// The TrxID HMACs must be exactly what phone_forward.go stores for an SMS reference.
+func TestTrxRefsMatchStoredSMSReference(t *testing.T) {
+	s := &Service{PayerKey: bytes.Repeat([]byte{7}, 32)}
+	refs := s.trxRefs(" dkj8-nk8vi8 ")
+	if len(refs) != 6 {
+		t.Fatalf("lower-case input: want 3 providers x (typed, upper) = 6 refs, got %d", len(refs))
+	}
+	want := deviceevidence.Identity(s.PayerKey, "receipt|bkash|DKJ8NK8VI8")
+	found := false
+	for _, r := range refs {
+		found = found || r == want
+	}
+	if !found {
+		t.Fatal("upper-case bKash reference HMAC missing")
+	}
+	if got := s.trxRefs("DKJ8NK8VI8"); len(got) != 3 {
+		t.Fatalf("upper-case input: want 3 refs, got %d", len(got))
+	}
+	if s.trxRefs("12345") != nil || s.trxRefs(strings.Repeat("A", 25)) != nil {
+		t.Fatal("TrxID outside 6-24 letters/digits must give no refs")
+	}
+}
+
+func TestMergeJSON(t *testing.T) {
+	got := string(mergeJSON([]byte(`{"state":"submitted","a":1}`), []byte(`{"state":"completed","trx_result":"matched"}`)))
+	if !strings.Contains(got, `"state":"completed"`) || !strings.Contains(got, `"trx_result":"matched"`) || !strings.Contains(got, `"a":1`) {
+		t.Fatalf("merge wrong: %s", got)
+	}
+	if string(mergeJSON([]byte(`{"a":1}`), []byte(`not json`))) != `{"a":1}` {
+		t.Fatal("bad extra must keep base")
 	}
 }
