@@ -1,0 +1,27 @@
+/* Phase 5b (owner 2026-11-29): charge/discount lines, the wallet-app instruction, TrxID-only notice and
+   closed/limit notices, drawn in each checkout theme's own style. data-skin picks the theme family:
+   themed = every ThemedCheckout theme (their --t/--mu/--ln/--rb/--ok/--er variables), gateway = Official,
+   classic = the page without a theme. No new colours: everything comes from the theme. */
+.notes{display:grid;gap:8px;margin:0;text-align:left;font:inherit;color:inherit}
+.lines{display:grid;gap:4px;margin:0;padding:10px 12px;font-size:13.5px}
+.row{display:flex;justify-content:space-between;gap:12px}.row dt{margin:0}.row dd{margin:0;font-variant-numeric:tabular-nums}
+.pay{font-weight:700;padding-top:6px;margin-top:2px}
+.tip,.warn,.off{margin:0;font-size:13px;line-height:1.45}
+.warn{font-weight:600}.off{font-size:12.5px}
+.notes[data-skin=themed] .lines{border:1px solid var(--ln);border-radius:var(--rb)}
+.notes[data-skin=themed] .row dt,.notes[data-skin=themed] .tip,.notes[data-skin=themed] .off{color:var(--mu)}
+.notes[data-skin=themed] .pay{border-top:1px solid var(--ln);color:var(--t)}
+.notes[data-skin=themed] .warn{color:var(--er)}.notes[data-skin=themed] .ok{color:var(--ok)}
+.notes[data-skin=gateway] .lines{border:1px solid var(--line,#E6E8EE);border-radius:11px;background:#fff}
+.notes[data-skin=gateway] .row dt,.notes[data-skin=gateway] .tip,.notes[data-skin=gateway] .off{color:var(--mut,#6B6B78)}
+.notes[data-skin=gateway] .pay{border-top:1px solid var(--line,#E6E8EE)}.notes[data-skin=gateway] .lines,.notes[data-skin=gateway] .row dd{color:var(--ink,#15161C)}
+.notes[data-skin=gateway] .warn{color:var(--pc,#C0362C)}
+.notes[data-skin=classic] .lines{border:1px solid #E3E5EA;border-radius:5px}
+.notes[data-skin=classic] .row dt,.notes[data-skin=classic] .tip,.notes[data-skin=classic] .off{opacity:.75}
+.notes[data-skin=classic] .pay{border-top:1px solid #E3E5EA}
+.notes[data-skin=classic] .warn{color:var(--provider-accent,#C0362C)}
+/* Official theme, wallet cards (bKash/Rocket .bk, Nagad .ng): white text on the wallet colour. */
+:global(.bk) .notes[data-skin=gateway] .lines,:global(.ng) .notes[data-skin=gateway] .lines{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.32);color:#fff}
+:global(.bk) .notes[data-skin=gateway] .row dd,:global(.ng) .notes[data-skin=gateway] .row dd,:global(.bk) .notes[data-skin=gateway] .pay,:global(.ng) .notes[data-skin=gateway] .pay{color:#fff;border-color:rgba(255,255,255,.32)}
+:global(.bk) .notes[data-skin=gateway] .row dt,:global(.ng) .notes[data-skin=gateway] .row dt,:global(.bk) .notes[data-skin=gateway] .tip,:global(.ng) .notes[data-skin=gateway] .tip{color:rgba(255,255,255,.85)}
+:global(.bk) .notes[data-skin=gateway] .warn,:global(.ng) .notes[data-skin=gateway] .warn{color:#fff;text-decoration:underline;text-underline-offset:3px}

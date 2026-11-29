@@ -10,6 +10,8 @@ import {resolveCheckoutTheme} from "../lib/checkout-theme";
 import {chooseReceivingAccountId} from "../lib/checkout-account-selection";
 import {ThemedCheckout,ThemedResult,WalletToken,type ThemeStep} from "./themed-checkout";
 import {PaymentProofPanel} from "./payment-proof-panel";
+import {useCheckoutGateways,GatewayPickNotes,GatewaySendNotes} from "./checkout-gateway-notes";
+import {secondsLeft} from "../lib/checkout-gateways";
 import {CheckoutLoading} from "./checkout-loading";
 import {GatewayCheckout} from "./gateway-checkout";
 import {normalizeBangladeshPayer,payerLocalDigits} from "../lib/bd-payer-number";
@@ -84,6 +86,9 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
  const route="/api/checkout/"+token;
  // Payment proof panel (TrxID / receipt); true once the API says the feature is on.
  const [proofsOn,setProofsOn]=useState(false);
+ // Phase 5b gateway details (null while BRIOFOLD_PAYMENT_GATEWAYS_ENABLED is off): charge/discount lines,
+ // what to send, wallet-app instruction, TrxID-only rule, closed hours and the picked number's window.
+ const gw=useCheckoutGateways(token,(info?.state||"")+"|"+(info?.payer_suffix||"")+"|"+(info?.destination||""));
  const refresh=useCallback(async(signal?:AbortSignal)=>{
   const request=++sequence.current;
   try{
@@ -146,6 +151,10 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
   }finally{setLocking(false);}
  }
  const amount=info?(info.amount_minor/100).toLocaleString(bn?"bn-BD":"en-BD",{maximumFractionDigits:2}):"—";
+ // What the customer must send: the order amount plus/minus the gateway line once a number is picked.
+ const sendMinor=gw?.attempt?.payable_minor??info?.amount_minor??0;
+ const sendAmount=info?(sendMinor/100).toLocaleString(bn?"bn-BD":"en-BD",{maximumFractionDigits:2}):"—";
+ const endsAt=gw?.attempt?.window_end&&info&&Date.parse(gw.attempt.window_end)<Date.parse(info.expires_at)?gw.attempt.window_end:info?.expires_at||"";
  const serverClock=serverAnchor.time+clock-serverAnchor.monotonic;
  const ended=info?Date.parse(info.expires_at)<=serverClock:false;
  const state=info?(ended&&["requires_payer","awaiting_payment"].includes(info.state)?"expired":info.state):"";
@@ -161,7 +170,9 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
  const tiles=info?.receiving_accounts!==undefined?info.receiving_accounts.filter(a=>isPayMethod(a.method)).map(a=>({...a,method:a.method as PayMethod})):payMethods.filter(m=>info?.methods?.includes(m)).map(method=>({id:"",method,ready:true}));
  const tileIndex=(id:string,m:PayMethod)=>tiles.filter(a=>a.method===m).findIndex(a=>a.id===id)+1;
  const pickingAccount=info?.receiving_accounts!==undefined&&!accountId;
- const showPayer=state==="requires_payer"&&step==="payer"&&canLock&&availableSelected&&!pickingAccount;
+  const pickedGateway=methodChosen?gw?.gateways.find(g=>g.account_id===accountId):undefined;
+ const gatewayClosed=Boolean(pickedGateway?.reason);
+ const showPayer=state==="requires_payer"&&step==="payer"&&canLock&&availableSelected&&!pickingAccount&&!gatewayClosed;
  const isNagadEntry=showPayer&&selectedMethod==="nagad";
  const isFlow=showPayer||state!=="requires_payer";
  const logoUrl=(()=>{try{if(!info?.brand?.logo_url)return "";if(/^\/api\/checkout-logos\/[a-f0-9]{64}$/.test(info.brand.logo_url))return info.brand.logo_url;const u=new URL(info.brand.logo_url);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}})();
@@ -187,22 +198,24 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
  if(theme&&info&&status==="ready"){
   const themeStep:ThemeStep=state==="completed"?"success":state==="cancelled"?"cancelled":state==="expired"?"expired":state==="requires_payer"?(showPayer?"payer":"pay"):"waiting";
   const selected=state==="requires_payer"&&!methodChosen?null:selectedMethod;
-  const seconds=Math.max(0,Math.ceil((Date.parse(info.expires_at)-serverClock)/1000));
+  const seconds=secondsLeft(info.expires_at,gw?.attempt?.window_end,serverClock);
   const tr=(en:string,be:string)=>bn?be:en;
   if(theme.theme==='gateway'){
    const blocked=themeStep==='pay'&&(!canLock||methodChosen&&!availableSelected);
    const digitsOnly=payer.replace(/\D/g,'');
-   return <GatewayCheckout config={theme} locale={locale} step={themeStep} method={selectedMethod} amountMinor={info.amount_minor} reference={info.source_reference||info.merchant_reference} onLanguage={switchLanguage}
+   return <GatewayCheckout config={theme} locale={locale} step={themeStep} method={selectedMethod} amountMinor={themeStep==='waiting'?sendMinor:info.amount_minor}
+    pickNotes={<GatewayPickNotes gateway={pickedGateway} bn={bn} skin="gateway"/>} sendNotes={themeStep==='waiting'?<GatewaySendNotes data={gw} bn={bn} skin="gateway"/>:undefined}
+    action={gw?.attempt?.type==='agent'?'cashout':gw?.attempt?.type==='merchant'?'payment':'send'} reference={info.source_reference||info.merchant_reference} onLanguage={switchLanguage}
     error={code?describe(code,bn):blocked?tr("Payment verification is not available for this method. Do not send money.","এই মাধ্যমে পেমেন্ট যাচাই প্রস্তুত নয়। টাকা পাঠাবেন না।"):undefined}
     tiles={tiles} isPicked={tile=>methodChosen&&method===tile.method&&accountId===tile.id} tileIndex={tile=>tileIndex(tile.id,tile.method)}
     onPick={tile=>{setMethod(tile.method);setSelectedAccountId(tile.id);setMethodChosen(true)}}
-    canPay={canLock&&availableSelected&&methodChosen} onPay={()=>setStep('payer')}
+    canPay={canLock&&availableSelected&&methodChosen&&!gatewayClosed} onPay={()=>setStep('payer')}
     fields={theme.info?(['name','email','addr','note'] as const).filter(k=>theme.f[k]).map(k=>({key:k,value:customerDetails[k]||''})):[]}
     onField={(k,v)=>setCustomerDetails(d=>({...d,[k]:v}))}
     payer={payer} onPayer={v=>{setPayer(v);setCode('')}} onPayerBlur={()=>setPayerTouched(true)} payerInvalid={payerInvalid} locking={locking} onBack={()=>setStep('methods')} onSubmit={lock}
     destination={info.destination} destinationCopied={destinationCopied} onCopyDestination={()=>void copyReceiving()}
-    onCopyAmount={()=>void navigator.clipboard.writeText(String(info.amount_minor/100)).catch(()=>setCode('COPY_FAILED'))}
-    processing={state==='processing'} timeLeft={remaining(info.expires_at,serverClock)} sourceOffline={info.environment==='live'&&info.source_online===false}
+    onCopyAmount={()=>void navigator.clipboard.writeText(String(sendMinor/100)).catch(()=>setCode('COPY_FAILED'))}
+    processing={state==='processing'} timeLeft={remaining(endsAt,serverClock)} sourceOffline={info.environment==='live'&&info.source_online===false}
     cancelling={cancelling} onCancel={()=>void cancelPayment()}
     payerShown={digitsOnly.length>=11?digitsOnly:info.payer_suffix?'…'+info.payer_suffix:''}
     successNote={info.success_note}
@@ -210,9 +223,9 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
     returnDestination={subscriptionReturnPath||checkoutReturnUrl(info.state,info.checkout_origin,info.return_url,info.cancel_url)}/>;
   }
   return <ThemedCheckout config={theme} locale={locale} merchant={info.brand} step={themeStep} method={selected} amountMinor={info.amount_minor} reference={info.source_reference||info.merchant_reference} seconds={seconds} onLanguage={switchLanguage}>
-   {themeStep==='pay'?<><h2 className="tk-h">{tr('How would you like to pay?','কীভাবে পরিশোধ করতে চান?')}</h2><div className="tk-ms">{tiles.map(tile=><button type="button" className="tk-m" key={tile.id||tile.method} aria-pressed={methodChosen&&method===tile.method&&accountId===tile.id} onClick={()=>{setMethod(tile.method);setSelectedAccountId(tile.id);setMethodChosen(true)}}><WalletToken method={tile.method}/><span className="tk-mt">{methods[tile.method]}</span>{!info.methods.includes(tile.method)||tile.ready===false?<span className="tk-method-status">{tr("Not ready","প্রস্তুত নয়")}</span>:null}{tileIndex(tile.id,tile.method)>1&&<span className="tk-m-index">{String(tileIndex(tile.id,tile.method))}</span>}<i className="tk-rd"/></button>)}</div>{theme.info&&([['name','Full name','পুরো নাম'],['email','Email','ইমেইল'],['addr','Address','ঠিকানা'],['note','Order note','অর্ডার নোট']] as const).filter(([key])=>theme.f[key]).map(([key,en,be])=><label className="tk-fl" key={key}>{tr(en,be)}<input className="tk-in" type={key==='email'?'email':'text'} maxLength={key==='note'?1000:254} value={customerDetails[key]||''} onChange={e=>setCustomerDetails(d=>({...d,[key]:e.target.value}))}/></label>)}<button type="button" className="tk-cta" disabled={!canLock||!availableSelected||!methodChosen} onClick={()=>setStep('payer')}>{!methodChosen?tr('Choose a wallet to pay','পরিশোধের মাধ্যম বেছে নিন'):tr('Pay ৳'+amount,'৳'+amount+' পরিশোধ করুন')}</button>{(!canLock||methodChosen&&!availableSelected)&&<p className="tk-err" role="alert">{tr("Payment verification is not available for this method. Do not send money.","এই মাধ্যমে পেমেন্ট যাচাই প্রস্তুত নয়। টাকা পাঠাবেন না।")}</p>}</>:
+   {themeStep==='pay'?<><h2 className="tk-h">{tr('How would you like to pay?','কীভাবে পরিশোধ করতে চান?')}</h2><div className="tk-ms">{tiles.map(tile=><button type="button" className="tk-m" key={tile.id||tile.method} aria-pressed={methodChosen&&method===tile.method&&accountId===tile.id} onClick={()=>{setMethod(tile.method);setSelectedAccountId(tile.id);setMethodChosen(true)}}><WalletToken method={tile.method}/><span className="tk-mt">{methods[tile.method]}</span>{!info.methods.includes(tile.method)||tile.ready===false?<span className="tk-method-status">{tr("Not ready","প্রস্তুত নয়")}</span>:null}{tileIndex(tile.id,tile.method)>1&&<span className="tk-m-index">{String(tileIndex(tile.id,tile.method))}</span>}<i className="tk-rd"/></button>)}</div><GatewayPickNotes gateway={pickedGateway} bn={bn} skin="themed"/>{theme.info&&([['name','Full name','পুরো নাম'],['email','Email','ইমেইল'],['addr','Address','ঠিকানা'],['note','Order note','অর্ডার নোট']] as const).filter(([key])=>theme.f[key]).map(([key,en,be])=><label className="tk-fl" key={key}>{tr(en,be)}<input className="tk-in" type={key==='email'?'email':'text'} maxLength={key==='note'?1000:254} value={customerDetails[key]||''} onChange={e=>setCustomerDetails(d=>({...d,[key]:e.target.value}))}/></label>)}<button type="button" className="tk-cta" disabled={!canLock||!availableSelected||!methodChosen} onClick={()=>setStep('payer')}>{!methodChosen?tr('Choose a wallet to pay','পরিশোধের মাধ্যম বেছে নিন'):tr('Pay ৳'+amount,'৳'+amount+' পরিশোধ করুন')}</button>{(!canLock||methodChosen&&!availableSelected)&&<p className="tk-err" role="alert">{tr("Payment verification is not available for this method. Do not send money.","এই মাধ্যমে পেমেন্ট যাচাই প্রস্তুত নয়। টাকা পাঠাবেন না।")}</p>}</>:
    themeStep==='payer'?<><div className="tk-prov"><WalletToken method={selectedMethod}/>{methods[selectedMethod]}</div><h2 className="tk-h">{tr('Which '+methods[selectedMethod]+' number will you pay from?','কোন '+methods[selectedMethod]+' নম্বর থেকে পরিশোধ করবেন?')}</h2><p className="tk-sub">{tr('We use it to match your payment, so it is confirmed automatically.','এই নম্বর দিয়েই আপনার পেমেন্ট মিলিয়ে নিজে থেকেই নিশ্চিত করা হবে।')}</p><form onSubmit={lock} noValidate><label className="tk-fl"><input className="tk-in" type="tel" inputMode="tel" maxLength={20} placeholder="01XXXXXXXXX" autoComplete="tel-national" aria-label={tr('Your sending number','আপনার প্রেরক নম্বর')} aria-invalid={payerInvalid} disabled={locking} value={payer} onBlur={()=>setPayerTouched(true)} onChange={e=>{setPayer(e.target.value);setCode('')}}/></label>{payerInvalid&&<p className="tk-err" role="alert">{tr('Please enter a valid mobile number, like 01712345678.','সঠিক মোবাইল নম্বর দিন, যেমন 01712345678।')}</p>}<div className="tk-act"><button className="tk-gh" type="button" disabled={locking} onClick={()=>setStep('methods')}>{tr('Back','পিছনে')}</button><button className="tk-cta" type="submit" disabled={locking}>{locking?tr('Confirming…','নিশ্চিত হচ্ছে…'):tr('Continue','এগিয়ে যান')}</button></div></form></>:
-   themeStep==='waiting'?<><div className="tk-prov"><WalletToken method={selectedMethod}/>{methods[selectedMethod]}</div><h2 className="tk-h">{tr('Send ৳'+amount+' on '+methods[selectedMethod],methods[selectedMethod]+'-এ ৳'+amount+' পাঠান')}</h2>{!proofsOn&&info.environment==='live'&&info.source_online===false&&<p className="tk-err" role="alert">{tr('Receiving phone is offline. If you already paid, do not pay again.','গ্রহণকারী ফোন অফলাইনে। টাকা পাঠিয়ে থাকলে আবার পাঠাবেন না।')}</p>}<div className="tk-box"><div><small>{tr('Send to this number','এই নম্বরে পাঠান')}</small><strong data-testid="checkout-receiving-number">{info.destination||'—'}</strong></div><button className="tk-cp" type="button" disabled={!info.destination} onClick={()=>void copyReceiving()}>{destinationCopied?'✓':tr('Copy','কপি')}</button></div><div className="tk-box"><div><small>{tr('Amount to send','যে পরিমাণ পাঠাবেন')}</small><strong>৳{amount}</strong></div><button className="tk-cp" type="button" onClick={()=>void navigator.clipboard.writeText(String(info.amount_minor/100)).catch(()=>setCode('COPY_FAILED'))}>{tr('Copy','কপি')}</button></div><ol className="tk-ol"><li>{tr('Open the '+methods[selectedMethod]+' app and tap Send Money',methods[selectedMethod]+' অ্যাপ খুলে “সেন্ড মানি” চাপুন')}</li><li>{tr('Enter the number above and send exactly ৳'+amount+', no more, no less','উপরের নম্বরে ঠিক ৳'+amount+' পাঠান, কম বা বেশি নয়')}</li><li>{tr('Stay on this page. We will confirm it the moment it arrives.','এই পেজেই থাকুন। টাকা পৌঁছানো মাত্র আমরা নিশ্চিত করব।')}</li></ol><div className="tk-st" role="status"><i className="tk-dot"/><span>{state==='processing'?tr('Verification in progress','যাচাই চলছে'):tr('Waiting for your payment','আপনার পেমেন্টের অপেক্ষায়')}</span>{theme.theme!=='dial'&&<b>{remaining(info.expires_at,serverClock)}</b>}</div><PaymentProofPanel skin="themed" token={token} bn={bn} offline={info.environment==='live'&&info.source_online===false} onAvailable={setProofsOn}/><button className="tk-gh tk-cx" disabled={cancelling} onClick={()=>void cancelPayment()}>{tr('Cancel this payment','এই পেমেন্ট বাতিল করুন')}</button></>:
+   themeStep==='waiting'?<><div className="tk-prov"><WalletToken method={selectedMethod}/>{methods[selectedMethod]}</div><h2 className="tk-h">{tr('Send ৳'+sendAmount+' on '+methods[selectedMethod],methods[selectedMethod]+'-এ ৳'+sendAmount+' পাঠান')}</h2><GatewaySendNotes data={gw} bn={bn} skin="themed"/>{!proofsOn&&info.environment==='live'&&info.source_online===false&&<p className="tk-err" role="alert">{tr('Receiving phone is offline. If you already paid, do not pay again.','গ্রহণকারী ফোন অফলাইনে। টাকা পাঠিয়ে থাকলে আবার পাঠাবেন না।')}</p>}<div className="tk-box"><div><small>{tr('Send to this number','এই নম্বরে পাঠান')}</small><strong data-testid="checkout-receiving-number">{info.destination||'—'}</strong></div><button className="tk-cp" type="button" disabled={!info.destination} onClick={()=>void copyReceiving()}>{destinationCopied?'✓':tr('Copy','কপি')}</button></div><div className="tk-box"><div><small>{tr('Amount to send','যে পরিমাণ পাঠাবেন')}</small><strong>৳{amount}</strong></div><button className="tk-cp" type="button" onClick={()=>void navigator.clipboard.writeText(String(info.amount_minor/100)).catch(()=>setCode('COPY_FAILED'))}>{tr('Copy','কপি')}</button></div><ol className="tk-ol"><li>{tr('Open the '+methods[selectedMethod]+' app and tap Send Money',methods[selectedMethod]+' অ্যাপ খুলে “সেন্ড মানি” চাপুন')}</li><li>{tr('Enter the number above and send exactly ৳'+amount+', no more, no less','উপরের নম্বরে ঠিক ৳'+amount+' পাঠান, কম বা বেশি নয়')}</li><li>{tr('Stay on this page. We will confirm it the moment it arrives.','এই পেজেই থাকুন। টাকা পৌঁছানো মাত্র আমরা নিশ্চিত করব।')}</li></ol><div className="tk-st" role="status"><i className="tk-dot"/><span>{state==='processing'?tr('Verification in progress','যাচাই চলছে'):tr('Waiting for your payment','আপনার পেমেন্টের অপেক্ষায়')}</span>{theme.theme!=='dial'&&<b>{remaining(info.expires_at,serverClock)}</b>}</div><PaymentProofPanel skin="themed" token={token} bn={bn} offline={info.environment==='live'&&info.source_online===false} onAvailable={setProofsOn}/><button className="tk-gh tk-cx" disabled={cancelling} onClick={()=>void cancelPayment()}>{tr('Cancel this payment','এই পেমেন্ট বাতিল করুন')}</button></>:
    <ThemedResult locale={locale} step={themeStep} amountMinor={info.amount_minor} method={selectedMethod} reference={info.source_reference||info.merchant_reference} store={theme.store.name} returnDestination={subscriptionReturnPath||checkoutReturnUrl(info.state,info.checkout_origin,info.return_url,info.cancel_url)}/>}
    {themeStep==='success'&&info.success_note&&<p className="tk-sub" style={{whiteSpace:'pre-line',fontWeight:600}}>{info.success_note}</p>}
    {themeStep==='expired'&&<PaymentProofPanel skin="themed" token={token} bn={bn} offline={false} expired/>}
@@ -243,7 +256,8 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
       {tiles.map(tile=><button key={tile.id||tile.method} type="button" aria-pressed={method===tile.method&&selectedAccountId===tile.id}
        onClick={()=>{setMethod(tile.method);setSelectedAccountId(tile.id);setMethodChosen(true)}} data-method={tile.method}><WalletToken method={tile.method}/>{tileIndex(tile.id,tile.method)>1&&<span className="pg05-account-index">{String(tileIndex(tile.id,tile.method))}</span>}</button>)}
      </div>
-     {canLock&&!!info.methods?.length?<button type="button" className="provider-primary-action pg05-pay" disabled={!availableSelected||!methodChosen} onClick={()=>setStep("payer")}>
+     <GatewayPickNotes gateway={pickedGateway} bn={bn} skin="classic"/>
+     {canLock&&!!info.methods?.length?<button type="button" className="provider-primary-action pg05-pay" disabled={!availableSelected||!methodChosen||gatewayClosed} onClick={()=>setStep("payer")}>
       {bn?"পরিশোধ করুন ":"Pay "}{amount} BDT
      </button>:<div className="provider-pay-blocked" role="alert">{info.phone_connected
       ?(bn?"ফোন সংযুক্ত, কিন্তু পেমেন্ট যাচাই এখনো প্রস্তুত নয়। টাকা পাঠাবেন না।":"Phone connected, but automatic verification is not ready. Do not send funds.")
@@ -328,10 +342,11 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
         
        </div>}
        <ol className="provider-instructions" start={3}>
-        <li><span>3</span>{bn?"সঠিক নম্বরে ৳"+amount+" পাঠিয়ে এই পেজে অপেক্ষা করুন। আবার টাকা পাঠাবেন না।":"Send exactly ৳"+amount+" to this number and keep this page open. Do not pay twice."}</li>
+        <li><span>3</span>{bn?"সঠিক নম্বরে ৳"+sendAmount+" পাঠিয়ে এই পেজে অপেক্ষা করুন। আবার টাকা পাঠাবেন না।":"Send exactly ৳"+sendAmount+" to this number and keep this page open. Do not pay twice."}</li>
        </ol>
        <div className="provider-waiting" role="status"><span className="provider-waiting-dot"/>{bn?"আপনার পেমেন্টের জন্য অপেক্ষা করছি…":"Waiting for your payment…"}</div>
-       <p className="provider-expiry">{bn?"সেশন শেষ হতে":"Session expires in"} {remaining(info.expires_at,serverClock)}</p>
+       <GatewaySendNotes data={gw} bn={bn} skin="classic"/>
+       <p className="provider-expiry">{bn?"সেশন শেষ হতে":"Session expires in"} {remaining(endsAt,serverClock)}</p>
        <PaymentProofPanel token={token} bn={bn} offline={info.environment==="live"&&info.source_online===false} onAvailable={setProofsOn}/>
        <div className="provider-flow-controls"><button type="button" onClick={()=>void cancelPayment()} disabled={cancelling}>{cancelling?(bn?"বাতিল হচ্ছে…":"Cancelling…"):(bn?"পেমেন্ট বাতিল":"Cancel payment")}</button><button type="button" onClick={()=>void refresh()}>{bn?"যাচাই হচ্ছে…":"Auto verifying…"} ↻</button></div>
       </div>}

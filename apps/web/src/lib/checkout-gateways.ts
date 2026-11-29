@@ -1,0 +1,89 @@
+// Phase 5b (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED): gateway details for the public checkout page, from
+// GET /api/checkout/{token}/gateways. Go answers 404 while the flag is off; the page then shows exactly
+// what it showed before (parseCheckoutGateways returns null).
+// Owner decision 2026-11-29: charge/discount are separate lines; the order is paid at its own amount.
+
+export type CheckoutLines={amount_minor:number;charge_minor:number;discount_minor:number;payable_minor:number};
+export type CheckoutGateway={account_id:string;method:string;type:string;display_name:string;verify_method:"sender"|"trx_id";
+ has_qr:boolean;reason:string|null;pause_end:string|null;lines:CheckoutLines};
+export type CheckoutAttempt=CheckoutLines&{account_id:string;method:string;type:string|null;verify_method:"sender"|"trx_id";
+ window_end:string|null;pending_enabled:boolean;display_name:string|null;has_qr:boolean};
+export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null};
+
+const int=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
+function lines(v:unknown):CheckoutLines|null{
+ const o=v as Record<string,unknown>|null;
+ if(!o||!int(o.amount_minor)||!int(o.charge_minor)||!int(o.discount_minor)||!int(o.payable_minor))return null;
+ const l={amount_minor:o.amount_minor as number,charge_minor:o.charge_minor as number,discount_minor:o.discount_minor as number,payable_minor:o.payable_minor as number};
+ // Never show lines that do not add up; the page then falls back to the order amount.
+ return l.amount_minor+l.charge_minor-l.discount_minor===l.payable_minor?l:null;
+}
+const method=(v:unknown)=>v==="trx_id"?"trx_id":"sender";
+const text=(v:unknown)=>typeof v==="string"?v:null;
+
+export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
+ const o=json as Record<string,unknown>|null;
+ if(!o||!Array.isArray(o.gateways))return null;
+ const gateways:CheckoutGateway[]=[];
+ for(const raw of o.gateways){
+  const g=raw as Record<string,unknown>,l=lines(g?.lines);
+  if(!l||typeof g.account_id!=="string"||typeof g.method!=="string")continue;
+  gateways.push({account_id:g.account_id,method:g.method,type:text(g.type)||"personal",display_name:text(g.display_name)||"",
+   verify_method:method(g.verify_method),has_qr:g.has_qr===true,reason:text(g.reason),pause_end:text(g.pause_end),lines:l});
+ }
+ let attempt:CheckoutAttempt|null=null;
+ const a=o.attempt as Record<string,unknown>|null;
+ const al=a?lines(a):null;
+ if(a&&al&&typeof a.account_id==="string"&&typeof a.method==="string")attempt={...al,account_id:a.account_id,method:a.method,
+  type:text(a.type),verify_method:method(a.verify_method),window_end:text(a.window_end),pending_enabled:a.pending_enabled!==false,
+  display_name:text(a.display_name),has_qr:a.has_qr===true};
+ return {gateways,attempt};
+}
+
+const taka=(minor:number)=>new Intl.NumberFormat("en-BD",{minimumFractionDigits:0,maximumFractionDigits:2}).format(minor/100);
+
+// The lines to print under the amount (empty when there is nothing besides the order amount).
+export function lineRows(l:CheckoutLines,bn:boolean):{key:string;label:string;value:string}[]{
+ if(!l.charge_minor&&!l.discount_minor)return [];
+ const rows=[{key:"amount",label:bn?"অর্ডার":"Order",value:"৳"+taka(l.amount_minor)}];
+ if(l.charge_minor)rows.push({key:"charge",label:bn?"গেটওয়ে চার্জ":"Gateway charge",value:"+ ৳"+taka(l.charge_minor)});
+ if(l.discount_minor)rows.push({key:"discount",label:bn?"গেটওয়ে ছাড়":"Gateway discount",value:"− ৳"+taka(l.discount_minor)});
+ rows.push({key:"payable",label:bn?"পাঠাবেন":"You send",value:"৳"+taka(l.payable_minor)});
+ return rows;
+}
+
+// Which option to use in the wallet app for this kind of number.
+export function sendInstruction(type:string|null,bn:boolean):string|null{
+ if(type==="agent")return bn?"অ্যাপে \"ক্যাশ আউট\" বেছে নিন। এটা এজেন্ট নম্বর।":"Use \"Cash Out\" in your app. This is an agent number.";
+ if(type==="merchant")return bn?"অ্যাপে \"পেমেন্ট\" বেছে নিন। এটা মার্চেন্ট নম্বর।":"Use \"Payment\" in your app. This is a merchant number.";
+ if(type==="personal")return bn?"অ্যাপে \"সেন্ড মানি\" বেছে নিন।":"Use \"Send Money\" in your app.";
+ return null;
+}
+
+// Why a number cannot be used right now (null when it can).
+export function unavailableNote(g:CheckoutGateway,bn:boolean):string|null{
+ switch(g.reason){
+  case null:return null;
+  case "PAUSED":return g.pause_end?(bn?`এখন বন্ধ। ${g.pause_end} থেকে আবার চালু।`:`Closed now. Open again from ${g.pause_end}.`):(bn?"এখন বন্ধ।":"Closed now.");
+  case "BELOW_MINIMUM":return bn?"এই অঙ্কের জন্য এই মাধ্যম নয়।":"Not available for this amount.";
+  case "ABOVE_MAXIMUM":return bn?"এই অঙ্কের জন্য এই মাধ্যম নয়।":"Not available for this amount.";
+  case "LIMIT_REACHED":return bn?"এই নম্বর আজ আর টাকা নিতে পারবে না।":"This number cannot take more today.";
+  default:return bn?"এখন পাওয়া যাচ্ছে না।":"Not available now.";
+ }
+}
+
+// Seconds left: the shorter of the checkout expiry and the picked number's payment window.
+export function secondsLeft(expiresAt:string,windowEnd:string|null|undefined,now:number):number{
+ const ends=[Date.parse(expiresAt),windowEnd?Date.parse(windowEnd):NaN].filter(Number.isFinite);
+ if(!ends.length)return 0;
+ return Math.max(0,Math.ceil((Math.min(...ends)-now)/1000));
+}
+
+// The TrxID message after the customer gave one (0277/0278 result).
+export function trxResultNote(result:string|undefined,bn:boolean):{tone:"ok"|"wait"|"warn";text:string}|null{
+ if(result==="matched")return {tone:"ok",text:bn?"TrxID মিলেছে। পেমেন্ট নিশ্চিত হচ্ছে।":"TrxID found. Your payment is being confirmed."};
+ if(result==="pending_review"||result==="ambiguous")return {tone:"wait",text:bn?"পেমেন্ট Pending: দোকান যাচাই করে নিশ্চিত করবে। আবার টাকা পাঠাবেন না।":"Payment pending: the shop will check and confirm it. Do not pay again."};
+ if(result==="mismatch")return {tone:"warn",text:bn?"এই TrxID-এর টাকা অর্ডারের সাথে মেলেনি। দোকান আপনার রসিদ দেখে সিদ্ধান্ত নেবে। আবার টাকা পাঠাবেন না।":"The amount for this TrxID does not match the order. The shop will review your receipt. Do not pay again."};
+ if(result==="waiting")return {tone:"wait",text:bn?"এই TrxID-এর SMS এখনো আসেনি। এলে নিজে থেকেই মিলিয়ে নেওয়া হবে।":"The SMS for this TrxID has not arrived yet. It will be matched automatically when it does."};
+ return null;
+}

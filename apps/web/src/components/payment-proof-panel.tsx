@@ -7,8 +7,9 @@
 // Hidden entirely while BRIOFOLD_PAYMENT_PROOFS_ENABLED is off (the API answers 404).
 import {useCallback,useEffect,useRef,useState} from "react";
 import styles from "./payment-proof-panel.module.css";
+import {trxResultNote} from "../lib/checkout-gateways";
 
-type ProofStatus={submitted:boolean;state?:string;has_trx_id?:boolean;image_count?:number};
+type ProofStatus={submitted:boolean;state?:string;has_trx_id?:boolean;image_count?:number;trx_result?:string};
 const MAX_IMAGES=5;
 
 const messages:Record<string,[string,string]>={
@@ -105,6 +106,8 @@ export function PaymentProofPanel({token,bn,offline,expired,onAvailable,skin="cl
  // Owner 2026-11-23: once sent, show "sent" and stop; a new upload only after the shop rejects it.
  const sent=status.submitted&&status.state!=="rejected";
  const left=status.state==="rejected"?MAX_IMAGES:MAX_IMAGES-imageCount;
+ // Phase 5b: what the automatic TrxID check found (only when BRIOFOLD_PAYMENT_GATEWAYS_ENABLED is on).
+ const trxNote=status.has_trx_id?trxResultNote(status.trx_result,bn):null;
 
  return <section className={styles.panel} data-skin={skin} aria-label={tr("Payment receipt","পেমেন্টের রসিদ")} data-testid="payment-proof-panel">
   {offline&&!expired&&!sent&&<div className={styles.notice} role="alert">
@@ -113,7 +116,7 @@ export function PaymentProofPanel({token,bn,offline,expired,onAvailable,skin="cl
   </div>}
   {sent&&!picked.length?<div className={styles.sent} role="status">
    <span className={styles.tick} aria-hidden="true">✓</span>
-   <div><b>{tr("Receipt sent","রসিদ পাঠানো হয়েছে")}</b><small>{tr("The shop will check it and confirm your payment.","দোকান যাচাই করে আপনার পেমেন্ট নিশ্চিত করবে।")}</small></div>
+   <div><b>{tr("Receipt sent","রসিদ পাঠানো হয়েছে")}</b><small>{trxNote?.text??tr("The shop will check it and confirm your payment.","দোকান যাচাই করে আপনার পেমেন্ট নিশ্চিত করবে।")}</small></div>
   </div>:<>
   <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/*" multiple hidden onChange={e=>add(e.target.files)}/>
   {status.state==="rejected"&&!open&&<p className={styles.error} role="alert">{tr("The shop could not confirm the receipt. Please send it again.","দোকান রসিদটা নিশ্চিত করতে পারেনি। আবার পাঠান।")}</p>}
