@@ -100,11 +100,12 @@ test("API gateways: write-only credentials, bKash start on the checkout",()=>{
  assert.match(page,/paystation_api:\[\{key:"merchant_id"/,"PayStation fields");
  assert.match(page,/stripe_api:\[\{key:"secret_key"/,"Stripe fields");
  assert.match(page,/paypal_api:\[\{key:"client_id"/,"PayPal fields");
+ assert.match(page,/cryptomus_api:\[\{key:"merchant_id"/,"Cryptomus fields");
  assert.match(page,/body:JSON\.stringify\(\{rate_minor:rate\}\)/,"USD rate saved separately");
  assert.doesNotMatch(page,/g\.api\??\.(password|app_secret)/,"secrets never read back");
  assert.match(notes,/export function GatewayApiPay/);
  const start=web("app/api/checkout/[token]/api/[gateway]/route.ts");
- assert.match(start,/bka\\\.sh\|mynagad\\\.com\|sslcommerz\\\.com\|paystation\\\.com\\\.bd\|paypal\\\.com\)\$\/\.test\(u\.hostname\)\|\|u\.protocol==="https:"&&u\.hostname==="checkout\.stripe\.com"/,"only bKash, Nagad, SSLCommerz, PayStation, PayPal and Stripe pages are followed");
+ assert.match(start,/bka\\\.sh\|mynagad\\\.com\|sslcommerz\\\.com\|paystation\\\.com\\\.bd\|paypal\\\.com\|cryptomus\\\.com\)\$\/\.test\(u\.hostname\)\|\|u\.protocol==="https:"&&u\.hostname==="checkout\.stripe\.com"/,"only bKash, Nagad, SSLCommerz, PayStation, PayPal and Stripe pages are followed");
  assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api(\|foreign)?\)/);
 });
 

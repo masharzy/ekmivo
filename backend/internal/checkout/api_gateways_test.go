@@ -36,6 +36,9 @@ func TestAPICredentialsSealedPerGateway(t *testing.T) {
 	if _, _, ok := validAPICredentials("paypal_api", []byte(`{"client_id":"cid","client_secret":"sec","sandbox":true}`)); !ok {
 		t.Fatal("valid PayPal app refused")
 	}
+	if _, _, ok := validAPICredentials("cryptomus_api", []byte(`{"merchant_id":"8b03432e-385b-4670-8d06-064591096795","api_key":"0123456789abcdefghijKEY"}`)); !ok {
+		t.Fatal("valid Cryptomus credentials refused")
+	}
 	if _, _, ok := validAPICredentials("bkash", []byte(`{}`)); ok {
 		t.Fatal("wallet provider accepted as API")
 	}
@@ -119,5 +122,14 @@ func TestForeignReturnsWhileFlagOff(t *testing.T) {
 	}
 	if foreignText(817) != "8.17" || foreignText(5) != "0.05" || foreignText(100) != "1.00" {
 		t.Fatal("foreignText")
+	}
+}
+
+func TestCryptomusWhileFlagOff(t *testing.T) {
+	t.Setenv("BRIOFOLD_PAYMENT_GATEWAYS_ENABLED", "false")
+	rec := httptest.NewRecorder()
+	(&Service{}).HandleCryptomusCallback(rec, httptest.NewRequest("POST", "/v1/public/api-gateways/cryptomus/callback/a/b/c", nil))
+	if rec.Code != 404 {
+		t.Fatalf("callback while off: %d", rec.Code)
 	}
 }

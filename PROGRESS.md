@@ -866,6 +866,13 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11g: Cryptomus — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner 2026-11-29: Cryptomus, then Phase 12; Paddle left out until a shop needs it (it is for software/subscriptions).
+- Done: migration `0291_cryptomus_api.sql` (provider `cryptomus_api`, USD at the shop's rate, 0290 rule). Go `backend/internal/cryptomusapi` (invoice create and info, sign = md5(base64(body)+key) as published at doc.cryptomus.com), `checkout/cryptomus.go`: our order id is recorded before the invoice; the return and Cryptomus's server callback only trigger a read of the invoice (bodies not trusted); paid/paid_over + exact USD invoice amount → paid; wrong_amount/fail/cancel → failed; waiting statuses leave the checkout open until the callback.
+- Web: Merchant UUID / Payment API key fields, USD rate, start route follows `*.cryptomus.com`.
+- Evidence: client test against a fake Cryptomus incl. the published empty-body signature (ran locally, pass), SQL (500 Tk at 120 = 4.17 USD, paid), suite 0272–0291 twice, Go handler test, contract tests. Applied on the Neon test branch.
+- Open: Cryptomus has no sandbox host (test with a small live invoice). The callback is the first webhook-style listener; the other API gateways still have none.
+
 ## Payment automation Phase 11f: Stripe and PayPal in USD at the shop's rate — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 - Done: migration `0290_stripe_paypal.sql`: providers `stripe_api`, `paypal_api`; `briofold_gateway_api_rate` (shop's rate); `briofold_api_payments` gains `currency` and `provider_amount`; checkout offers a USD API gateway only with a rate and shows the USD amount (rounded up); `briofold_api_payment_finish(…, currency, …)` confirms only for Completed + the same currency + the exact amount; the old Taka form answers in BDT, so bKash/Nagad/SSLCommerz/PayStation behave as before (their tests still pass after 0290).
 - Go: `backend/internal/stripeapi` (Checkout Session create with idempotency key, read back), `backend/internal/paypalapi` (OAuth token, Orders v2 create, capture, read back when already captured), `checkout/stripe_paypal.go` (start; `GET …/stripe/return/{token}/{gateway}?session_id=` reads the session; `GET …/paypal/return/{token}/{gateway}?token=` captures). Dashboard: rate can be saved on its own (`{"rate_minor":…}`) or with credentials.

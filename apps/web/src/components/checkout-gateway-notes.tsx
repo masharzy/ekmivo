@@ -82,7 +82,7 @@ function CopyValue({value,bn}:{value:string;bn:boolean}){
  return <span className={styles.copy}>{value}<button type="button" onClick={()=>void navigator.clipboard.writeText(value).then(()=>setDone(true)).catch(()=>{})}>{done?(bn?"কপি হয়েছে":"Copied"):(bn?"কপি":"Copy")}</button></span>;
 }
 
-const apiName=(provider:string)=>provider==="nagad_api"?"Nagad":provider==="sslcommerz_api"?"SSLCommerz":provider==="paystation_api"?"PayStation":provider==="stripe_api"?"Stripe (card)":provider==="paypal_api"?"PayPal":"bKash";
+const apiName=(provider:string)=>provider==="nagad_api"?"Nagad":provider==="sslcommerz_api"?"SSLCommerz":provider==="paystation_api"?"PayStation":provider==="stripe_api"?"Stripe (card)":provider==="paypal_api"?"PayPal":provider==="cryptomus_api"?"Cryptomus (crypto)":"bKash";
 
 // Phase 11a: API gateways (bKash Tokenized Checkout). The customer pays on bKash's own page and comes back
 // here; the checkout shows paid only after the API has executed it and the amount matched.
