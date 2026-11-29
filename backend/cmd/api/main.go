@@ -310,6 +310,14 @@ func newHandlerWithCheckout(repo *authz.Repository, pay *checkout.Service) http.
 		pay.HandleMerchant(w, next)
 	}
 	mux.HandleFunc("POST /v1/payment/create", merchantByKey)
+	// UddoktaPay-compatible routes (Phase 9a, flag BRIOFOLD_UDDOKTAPAY_COMPAT_ENABLED; 404 while off).
+	uddokta := func(action string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { pay.HandleUddoktaPay(w, r, action, merchantByKey) }
+	}
+	mux.HandleFunc("POST /api/checkout-v2", uddokta("create"))
+	mux.HandleFunc("POST /api/checkout", uddokta("create"))
+	mux.HandleFunc("POST /api/verify-payment", uddokta("verify"))
+	mux.HandleFunc("POST /api/refund-payment", uddokta("refund"))
 	mux.HandleFunc("POST /v1/payment/verify", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("action", "verify"); merchantByKey(w, r) })
 	mux.HandleFunc("GET /v1/payment-intents", merchantByKey)
 	mux.HandleFunc("POST /v1/payment-intents", merchantByKey)
