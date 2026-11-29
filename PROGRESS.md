@@ -866,6 +866,14 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 12b: webhook for API and receipt payments — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner decision 2026-11-30: new event `payment.confirmed`, sent only to endpoints that turn it on.
+- Why: a checkout paid through a provider API or confirmed by the shop from a receipt sent no webhook (only SMS matches send `payment.verified`), so store plugins never heard of it.
+- Done: migration `0293_confirmed_webhook.sql`: `pg07_event_types` gains `payment.confirmed` (checked against the 0017 rule first); `pg08_endpoints.confirmed_events` (default off); trigger on `briofold_payment_proofs` when a proof becomes approved → one event per checkout (unique index) with intent id, reference, Taka amount, `confirmation` = provider_api | shop_receipt, provider, `status` COMPLETED; delivered through the existing outbox (`pg08_claim` is generic) only to active opted-in endpoints; per-checkout webhook binding (0063) still applies via `payment_intent_id`. `payment.verified` unchanged.
+- Go: `GET /gateway-webhooks` (endpoints, host only), `POST /gateway-webhooks/{id}/confirmed` `{"confirmed_events":bool}`. Web: switch per endpoint on the Gateways page.
+- Evidence: `tools/testing/sql/confirmed-webhook-test.sql` (off by default, host only — no URL secrets, opted-in active endpoint only, once per checkout, API and receipt payloads, other realm), suite 0272–0293 twice, contract test. Test stub `pg07_events`/`pg08_endpoints` now mirror production (nullable payment_id, 0017 type rule, url). Applied on the Neon test branch (constraint matched the 0017 rule there).
+- Open: the WooCommerce plugin (`integrations/woocommerce`) does not handle `payment.confirmed` yet (keep the switch off for it until it does); webhook docs page not updated.
+
 ## Payment automation Phase 12a: report by gateway — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 - Why: the existing report (`pg13_reports`) counts only payments matched from SMS. API payments and receipt-confirmed checkouts (bank, USD/crypto by hand) were in no report.
 - Done: migration `0292_gateway_report.sql` (read only): `briofold_gateway_report` — SMS payments by the gateway their number belongs to (+ charge/discount), SMS payments on numbers with no gateway, completed API payments by gateway (Taka, and USD total for USD gateways), receipt-confirmed checkouts as one line (a receipt does not say which gateway). Scope-checked, range ≤366 days.

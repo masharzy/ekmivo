@@ -87,7 +87,7 @@ test("balance chain: gateway setting and warnings list behind the flags",()=>{
  const page=web("components/payment-gateways-settings.tsx"),pending=web("components/payment-pending.tsx");
  assert.match(page,/<option value="pending">\{t\("Send to Pending"/);
  assert.match(pending,/\/balance-warnings\?environment=/);
- assert.match(web("app/api/go/[...path]/route.ts"),/\|balance-warnings\)/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|balance-warnings(\||\))/);
 });
 
 test("API gateways: write-only credentials, bKash start on the checkout",()=>{
@@ -135,4 +135,11 @@ test("gateway report: rows from SMS, API and receipts, totals, tab only with dat
  assert.deepEqual(gatewayReportTotal(rows),{payments:8,amount_minor:475000});
  const page=web("components/payment-reports.tsx");
  assert.match(page,/\(gatewayRows\?gatewaySections:sections\)/);
+});
+
+test("confirmed webhook: opt-in switch per endpoint, proxied",()=>{
+ const page=web("components/payment-gateways-settings.tsx");
+ assert.match(page,/gateway-webhooks\/\$\{e\.id\}\/confirmed/);
+ assert.match(page,/JSON\.stringify\(\{confirmed_events:on\}\)/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|gateway-webhooks\(\?:\\\/\[0-9a-f-\]\{36\}\\\/confirmed\)\?\)/);
 });

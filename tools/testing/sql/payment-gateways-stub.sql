@@ -66,8 +66,10 @@ CREATE TABLE financial_payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),wo
 CREATE TABLE financial_allocations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,
  payment_id uuid NOT NULL,intent_id uuid NOT NULL,amount_minor bigint NOT NULL CHECK(amount_minor>0),currency char(3) NOT NULL);
 CREATE TABLE pg07_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,
- payment_id uuid NOT NULL,event_type text NOT NULL,payload jsonb NOT NULL);
-CREATE TABLE pg08_endpoints(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,active boolean NOT NULL DEFAULT true);
+ payment_id uuid,event_type text NOT NULL,payload jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),
+ CONSTRAINT pg07_event_types CHECK(event_type IN ('payment.verified','payment.exception','payment.expired','payment.reversed','refund.updated','invoice.paid')));
+CREATE TABLE pg08_endpoints(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,active boolean NOT NULL DEFAULT true,
+ url text NOT NULL DEFAULT 'https://shop.example/hook');
 CREATE TABLE pg08_deliveries(workspace_id uuid NOT NULL,environment text NOT NULL,endpoint_id uuid NOT NULL,event_id uuid NOT NULL);
 -- Production rule (0010 + 0271): paid when allocations cover the amount or the shop confirmed.
 CREATE FUNCTION pg05_intent_state(p_workspace uuid,p_environment text,p_intent uuid) RETURNS text LANGUAGE sql STABLE AS $$

@@ -108,7 +108,28 @@ export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{
   </div></div>}
   {current&&form&&<GatewayEditor key={current.id} g={current} qrSrc={`/api/gateway-qr/${workspaceId}/${current.id}?environment=${env}`} form={form} setForm={setForm} tab={tab} setTab={setTab} bad={bad} bn={bn}
    canManage={canManage} busy={busy} onSave={save} onClose={()=>setOpen(null)} call={call} run={run} gateways={items??[]}/>}
+  {!off&&<GatewayWebhooks bn={bn} canManage={canManage} busy={busy} call={call} run={run}/>}
  </section></div>;
+}
+
+// Phase 12b (owner 2026-11-30): webhook endpoints can opt in to 'payment.confirmed' — a checkout paid through a
+// provider API or confirmed by the shop from a receipt. Off by default so store plugins that only know
+// 'payment.verified' keep working.
+type WebhookEndpoint={id:string;host:string|null;active:boolean;confirmed_events:boolean};
+function GatewayWebhooks({bn,canManage,busy,call,run}:{bn:boolean;canManage:boolean;busy:boolean;
+ call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const [list,setList]=useState<WebhookEndpoint[]|null>(null);
+ useEffect(()=>{let live=true;call("gateway-webhooks").then(v=>{if(live&&Array.isArray(v))setList(v as WebhookEndpoint[])}).catch(()=>{});return()=>{live=false}},[call]);
+ if(!list||!list.length)return null;
+ return <div className="card" data-testid="gateway-webhooks"><div className={styles.body}>
+  <h2>{t("Webhooks for API and receipt payments","API ও রসিদের পেমেন্টের webhook")}</h2>
+  <p className={styles.hint}>{t("Your endpoints always get 'payment.verified' for SMS matches. Turn this on for an endpoint that also understands 'payment.confirmed' (paid through bKash API, SSLCommerz, Stripe and others, or confirmed by you from a receipt).","আপনার endpoint SMS মিললে সবসময় 'payment.verified' পায়। যে endpoint 'payment.confirmed'-ও বোঝে (bKash API, SSLCommerz, Stripe ইত্যাদিতে পরিশোধ, বা রসিদ দেখে আপনি নিশ্চিত করলে), তার জন্য এটা চালু করুন।")}</p>
+  {list.map(e=><label key={e.id} className={styles.field}>
+   <span><input type="checkbox" checked={e.confirmed_events} disabled={!canManage||busy||!e.active}
+    onChange={ev=>{const on=ev.target.checked;void run(async()=>{const next=await call(`gateway-webhooks/${e.id}/confirmed`,{method:"POST",body:JSON.stringify({confirmed_events:on})});if(Array.isArray(next))setList(next as WebhookEndpoint[])},on?t("Turned on.","চালু হয়েছে।"):t("Turned off.","বন্ধ হয়েছে।"))}}/>
+   {" "}{e.host||t("Endpoint","Endpoint")}{!e.active&&" · "+t("inactive","বন্ধ")}</span></label>)}
+ </div></div>;
 }
 
 function tabOf(f:FieldError):Tab{

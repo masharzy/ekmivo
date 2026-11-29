@@ -19,7 +19,7 @@ try{
  await db.unsafe(read("tools/testing/sql/payment-gateways-stub.sql"));
  // The production matcher, payment trigger and phone attribution as of 0271 (md5-checked), which 0275 replaces.
  await db.unsafe(read("tools/testing/sql/production-matcher-0271.sql"));
- const files=["0272_payment_gateways.sql","0273_gateway_accounts.sql","0274_payment_review_cases.sql","0275_payment_tolerance.sql","0276_phone_number_attribution.sql","0277_trx_id_match.sql","0278_gateway_verification.sql","0279_checkout_gateway_lines.sql","0280_unclaimed_money.sql","0281_gateway_qr.sql","0282_all_mfs_providers.sql","0283_bank_gateways.sql","0284_balance_chain.sql","0285_api_gateways.sql","0286_nagad_api.sql","0287_sslcommerz_api.sql","0288_paystation_api.sql","0289_foreign_gateways.sql","0290_stripe_paypal.sql","0291_cryptomus_api.sql","0292_gateway_report.sql"];
+ const files=["0272_payment_gateways.sql","0273_gateway_accounts.sql","0274_payment_review_cases.sql","0275_payment_tolerance.sql","0276_phone_number_attribution.sql","0277_trx_id_match.sql","0278_gateway_verification.sql","0279_checkout_gateway_lines.sql","0280_unclaimed_money.sql","0281_gateway_qr.sql","0282_all_mfs_providers.sql","0283_bank_gateways.sql","0284_balance_chain.sql","0285_api_gateways.sql","0286_nagad_api.sql","0287_sslcommerz_api.sql","0288_paystation_api.sql","0289_foreign_gateways.sql","0290_stripe_paypal.sql","0291_cryptomus_api.sql","0292_gateway_report.sql","0293_confirmed_webhook.sql"];
  for(let run=0;run<2;run++)for(const f of files)await db.unsafe(read("infra/migrations/"+f));
  for(const [test,done] of [["payment-gateways-test.sql","payment gateways 0272: all checks passed"],
   ["gateway-accounts-test.sql","gateway accounts 0273: all checks passed"],
@@ -37,13 +37,14 @@ try{
   ["api-gateway-test.sql","paystation 0288: all checks passed"],
   ["foreign-gateway-test.sql","foreign gateway 0289: all checks passed"],
   ["stripe-paypal-test.sql","cryptomus 0291: all checks passed"],
-  ["gateway-report-test.sql","gateway report 0292: all checks passed"]]){
+  ["gateway-report-test.sql","gateway report 0292: all checks passed"],
+  ["confirmed-webhook-test.sql","confirmed webhook 0293: all checks passed"]]){
   const result=await db.unsafe(read("tools/testing/sql/"+test));
   if([].concat(result).flat().at(-1)?.result!==done)throw Error(test+": assertions did not finish");
  }
  const reg=read("backend/cmd/financial-migrate/dashboard_reference.go");
  for(const f of files)if(reg.split('"'+f+'"').length-1!==2)throw Error(f+" must be registered for both financial realms");
- console.log("0272-0292 payment gateways OK: applied twice, all assertions passed");
+ console.log("0272-0293 payment gateways OK: applied twice, all assertions passed");
 }finally{
  await db.end();
  await admin.unsafe(`DROP DATABASE IF EXISTS ${name}`);
