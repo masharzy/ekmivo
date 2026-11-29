@@ -777,6 +777,7 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   accept (shop-confirmed) or reject (frees the SMS) with a confirm step.
 - Go proxy allowlist: payment-providers, gateways(+reorder/actions), gateway-accounts assign/limits,
   payment-reviews approve/reject; PATCH for gateway edits; `state` and `amount_minor` query keys.
-- Evidence: `scripts/gateway-settings-contract.test.mjs` (Taka/poisha, NULL vs 0, invalid fields, wiring,
+- Evidence: CSS-harness screenshots (360/412/1280) in `docs/evidence/payment-phase6a/`; on phones the Pending
+  table scrolls sideways like Receipts. `scripts/gateway-settings-contract.test.mjs` (Taka/poisha, NULL vs 0, invalid fields, wiring,
   flag gates). Typecheck/lint/build in CI.
 - Next in Phase 6: unclaimed money list, SMS Data tabs (Approved/Awaiting/Used), QR upload for gateways.
