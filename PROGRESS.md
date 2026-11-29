@@ -708,3 +708,23 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
 - Evidence: `tools/testing/sql/trx-match-test.sql` (found hours later, reuse refused, other sender -> Pending, short
   -> Pending, other number not used, late SMS found on Pending read, status poll) and Go tests (HMAC equals the
   stored SMS reference formula, 6/3 refs, length limits, JSON merge). Applied on the Neon copy of live.
+
+## Payment automation Phase 4: verification settings per gateway — 2026-11-29 (same flag)
+- Done: `0278_gateway_verification.sql`. Gateway settings (Paymently Verification/Advanced/Availability tabs):
+  verify_method sender (default) | trx_id; payment_window_minutes (empty = checkout expiry, never longer);
+  pending_enabled (default on); auto_pending_above_minor (empty = off, needs Pending on); pause hours
+  (Asia/Dhaka, may cross midnight). Saved through the existing gateway save API (every field each time).
+- Copied onto each attempt when the customer picks a number (BEFORE INSERT trigger), so later edits do not
+  change a running checkout. The same trigger refuses a number from a disabled or paused gateway (23514);
+  quote says PAUSED.
+- Matching: pg07_match edited in place (checked text replace): SMS alone only completes sender-method
+  attempts; above the auto-pending amount -> Pending case `above_limit`. pg05_intent_state: checkout shows
+  expired once its shortened window is over (only attempts with a window shorter than the checkout count).
+  Pending off: no Pending case; a TrxID that does not fit is answered `mismatch` and the customer may try
+  another TrxID.
+- Not in this phase: unique amount + slots (Paymently's third method). It changes the amount the customer
+  pays and the allocation cap; planned with the bank gateway (Phase 8) where it is needed most. Open question.
+- Evidence: `tools/testing/sql/gateway-verification-test.sql` (defaults, 6 invalid inputs, window cut and
+  expiry, window never longer, TrxID method, snapshot, auto-pending SMS and TrxID, Pending off, pause, disabled);
+  all earlier suites still pass with 0278 applied twice. Applied on the Neon copy of live: all 41 old attempts
+  and 9 gateways keep defaults, no attempt has a shorter window, so no existing checkout state changes.
