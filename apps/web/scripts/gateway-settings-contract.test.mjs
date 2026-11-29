@@ -55,3 +55,11 @@ test("gateway settings sit on Payment methods behind the flag and edit through t
  assert.match(page,/gateway-accounts\/\$\{id\}\/limits/);
  assert.doesNotMatch(page,/contact support|সাপোর্টে যোগাযোগ/i);
 });
+
+test("unclaimed money is attached by order reference through the Go API",()=>{
+ const page=web("components/payment-pending.tsx"),proxy=web("app/api/go/[...path]/route.ts");
+ assert.match(page,/unclaimed-payments\/\$\{id\}\/attach/);
+ assert.match(page,/JSON\.stringify\(\{reference\}\)/);
+ assert.match(proxy,/unclaimed-payments\(\?:\\\/\[0-9a-f-\]\{36\}\\\/attach\)\?/);
+ assert.doesNotMatch(page,/payer_hmac|provider_reference/);
+});

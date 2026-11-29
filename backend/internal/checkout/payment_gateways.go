@@ -34,6 +34,8 @@ import (
 //	GET   /v1/workspaces/{ws}/payment-reviews?state=open             Pending money (Phase 3a)
 //	POST  /v1/workspaces/{ws}/payment-reviews/{review}/approve       {"intent_id":"..."} (empty = suggested)
 //	POST  /v1/workspaces/{ws}/payment-reviews/{review}/reject        {"reason":"..."}
+//	GET   /v1/workspaces/{ws}/unclaimed-payments                     money that paid nothing (Phase 6b)
+//	POST  /v1/workspaces/{ws}/unclaimed-payments/{sms}/attach        {"reference":"ORDER-1"}
 //
 // Reading needs payments:read. Changes need a signed-in owner or admin
 // (payments:manage), like phones and receiving accounts.
@@ -50,6 +52,7 @@ type gatewayChange struct {
 	Status    string          `json:"status"`
 	IDs       []string        `json:"ids"`
 	Gateway   json.RawMessage `json:"gateway"`
+	Reference string          `json:"reference"`
 }
 
 func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +100,13 @@ func (s *Service) HandlePaymentGateways(w http.ResponseWriter, r *http.Request) 
 	err := s.scoped(r.Context(), ws, realm, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		switch {
+		case read && strings.HasSuffix(r.URL.Path, "/unclaimed-payments"):
+			return tx.QueryRow(ctx, "SELECT briofold_unclaimed_list($1::uuid,$2)", ws, realm).Scan(&raw)
+		case r.Method == "POST" && review != "" && action == "attach" && strings.Contains(r.URL.Path, "/unclaimed-payments/"):
+			if len(body.Reference) == 0 || len(body.Reference) > 128 {
+				return errGatewayInput
+			}
+			return tx.QueryRow(ctx, "SELECT briofold_unclaimed_attach($1::uuid,$2,$3::uuid,$4)", ws, realm, review, body.Reference).Scan(&raw)
 		case read && strings.HasSuffix(r.URL.Path, "/payment-reviews"):
 			return tx.QueryRow(ctx, "SELECT briofold_review_list($1::uuid,$2,$3)", ws, realm, r.URL.Query().Get("state")).Scan(&raw)
 		case r.Method == "POST" && review != "" && action == "approve":
