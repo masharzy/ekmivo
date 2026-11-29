@@ -12,7 +12,10 @@ export type CheckoutBank={gateway_id:string;display_name:string;lines:CheckoutLi
  bank:{bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string}};
 // Phase 11a API gateways (bKash Tokenized Checkout): the customer pays on the provider's page.
 export type CheckoutApi={gateway_id:string;provider:string;display_name:string;lines:CheckoutLines};
-export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null;banks:CheckoutBank[];apis:CheckoutApi[]};
+// Phase 11e foreign-currency / crypto gateways paid by hand (the shop's own rate; receipt, the shop confirms).
+export type CheckoutForeign={gateway_id:string;provider:string;display_name:string;has_qr:boolean;currency:string;decimals:number;
+ foreign_minor:number;account:{account_id:string;network:string;note:string};lines:CheckoutLines};
+export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null;banks:CheckoutBank[];apis:CheckoutApi[];foreign:CheckoutForeign[]};
 
 const int=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 function lines(v:unknown):CheckoutLines|null{
@@ -55,7 +58,15 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
   if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api","paystation_api"].includes(x.provider as string))continue;
   apis.push({gateway_id:x.gateway_id,provider:x.provider as string,display_name:text(x.display_name)||"",lines:l});
  }
- return {gateways,attempt,banks,apis};
+ const foreign:CheckoutForeign[]=[];
+ for(const raw of Array.isArray(o.foreign)?o.foreign:[]){
+  const x=raw as Record<string,unknown>,l=lines(x?.lines),acc=x?.account as Record<string,unknown>|null;
+  if(!l||typeof x.gateway_id!=="string"||typeof x.provider!=="string"||typeof x.currency!=="string"||!/^[A-Z]{3}$/.test(x.currency)
+   ||!int(x.foreign_minor)||(x.foreign_minor as number)<1||!int(x.decimals)||(x.decimals as number)>8||!acc||typeof acc.account_id!=="string")continue;
+  foreign.push({gateway_id:x.gateway_id,provider:x.provider,display_name:text(x.display_name)||"",has_qr:x.has_qr===true,currency:x.currency,
+   decimals:x.decimals as number,foreign_minor:x.foreign_minor as number,account:{account_id:acc.account_id,network:text(acc.network)||"",note:text(acc.note)||""},lines:l});
+ }
+ return {gateways,attempt,banks,apis,foreign};
 }
 
 const taka=(minor:number)=>new Intl.NumberFormat("en-BD",{minimumFractionDigits:0,maximumFractionDigits:2}).format(minor/100);
@@ -104,4 +115,11 @@ export function trxResultNote(result:string|undefined,bn:boolean):{tone:"ok"|"wa
  if(result==="mismatch")return {tone:"warn",text:bn?"এই TrxID-এর টাকা অর্ডারের সাথে মেলেনি। দোকান আপনার রসিদ দেখে সিদ্ধান্ত নেবে। আবার টাকা পাঠাবেন না।":"The amount for this TrxID does not match the order. The shop will review your receipt. Do not pay again."};
  if(result==="waiting")return {tone:"wait",text:bn?"এই TrxID-এর SMS এখনো আসেনি। এলে নিজে থেকেই মিলিয়ে নেওয়া হবে।":"The SMS for this TrxID has not arrived yet. It will be matched automatically when it does."};
  return null;
+}
+
+// Foreign amount as text, exact (integer arithmetic, no floating point): 817 with 2 decimals -> "8.17".
+export function foreignText(minor:number,decimals:number):string{
+ const s=String(minor).padStart(decimals+1,"0");
+ if(!decimals)return s;
+ return s.slice(0,-decimals)+"."+s.slice(-decimals);
 }

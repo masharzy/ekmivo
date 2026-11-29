@@ -80,7 +80,7 @@ test("bank gateways: account tab, receipt flow on the checkout",()=>{
  assert.match(page,/gateways\/\$\{g\.id\}\/bank/);
  assert.match(notes,/export function GatewayBankNotes/);
  assert.match(notes,/\{proof\}/,"receipt upload comes with the bank details");
- assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank(\|api)?\)/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank(\|api)?(\|foreign)?\)/);
 });
 
 test("balance chain: gateway setting and warnings list behind the flags",()=>{
@@ -102,5 +102,18 @@ test("API gateways: write-only credentials, bKash start on the checkout",()=>{
  assert.match(notes,/export function GatewayApiPay/);
  const start=web("app/api/checkout/[token]/api/[gateway]/route.ts");
  assert.match(start,/bka\\\.sh\|mynagad\\\.com\|sslcommerz\\\.com\|paystation\\\.com\\\.bd/,"only bKash, Nagad, SSLCommerz and PayStation pages are followed");
- assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api\)/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api(\|foreign)?\)/);
+});
+
+test("foreign gateways: shop's own rate, exact amount text, receipt on the checkout",async()=>{
+ const page=web("components/payment-gateways-settings.tsx"),notes=web("components/checkout-gateway-notes.tsx");
+ assert.match(page,/\["foreign",t\("Rate and account"/);
+ assert.match(page,/gateways\/\$\{g\.id\}\/foreign/);
+ assert.match(notes,/export function GatewayForeignNotes/);
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api\|foreign\)/);
+ const {foreignText}=await import("../src/lib/checkout-gateways.ts");
+ assert.equal(foreignText(817,2),"8.17");
+ assert.equal(foreignText(8334,8),"0.00008334");
+ assert.equal(foreignText(5,2),"0.05");
+ assert.equal(foreignText(1200,0),"1200");
 });

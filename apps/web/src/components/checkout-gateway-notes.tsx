@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState,type ReactNode} from "react";
-import {parseCheckoutGateways,lineRows,sendInstruction,unavailableNote,type CheckoutGateways,type CheckoutGateway,type CheckoutLines} from "../lib/checkout-gateways";
+import {parseCheckoutGateways,lineRows,sendInstruction,unavailableNote,foreignText,type CheckoutGateways,type CheckoutGateway,type CheckoutLines} from "../lib/checkout-gateways";
 import styles from "./checkout-gateway-notes.module.css";
 export type NotesSkin="themed"|"gateway"|"classic";
 
@@ -108,5 +108,28 @@ export function GatewayApiPay({data,bn,look:skin,token}:{data:CheckoutGateways|n
   {apis.some(a=>a.provider==="sslcommerz_api"||a.provider==="paystation_api")&&<p className={styles.tip}>{bn?"এখানে কার্ড, ব্যাংক বা মোবাইল ওয়ালেট দিয়ে পরিশোধ করা যায়।":"These take cards, bank accounts and mobile wallets."}</p>}
   <p className={styles.tip}>{bn?"খোলা পেজে পিন দিয়ে পরিশোধ করুন। শেষ হলে এই পেজে ফিরে আসবেন।":"Pay with your PIN on the page that opens. You will come back here when it is done."}</p>
   {error&&<p className={styles.warn} role="alert">{bn?"এখন পেমেন্ট পেজ খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন বা অন্য মাধ্যম বেছে নিন।":"The payment page could not be opened right now. Try again shortly or choose another way to pay."}</p>}
+ </div>;
+}
+
+// Phase 11e: foreign-currency and crypto gateways (owner 2026-11-29: the shop sets its own rate). The customer
+// sends the shown amount to the shop's ID/address and uploads the receipt; the shop confirms it in Receipts.
+export function GatewayForeignNotes({data,bn,look:skin,proof}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin;proof:ReactNode}){
+ const list=data?.foreign??[];
+ const [open,setOpen]=useState(false);
+ if(!list.length)return null;
+ const t=(en:string,b:string)=>bn?b:en;
+ return <div className={styles.notes} data-skin={skin} data-testid="checkout-foreign-notes">
+  <button type="button" className={styles.bankToggle} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{t("Pay in USD or crypto","ডলার বা ক্রিপ্টোতে পরিশোধ")}</button>
+  {open&&<>{list.map(f=><dl key={f.gateway_id} className={styles.lines} aria-label={f.display_name}>
+   <div className={`${styles.row} ${styles.pay}`}><dt>{f.display_name}</dt><dd>{f.currency}</dd></div>
+   <div className={styles.row}><dt>{t("Send to","পাঠাবেন")}</dt><dd><CopyValue value={f.account.account_id} bn={bn}/></dd></div>
+   {f.account.network&&<div className={styles.row}><dt>{t("Network","নেটওয়ার্ক")}</dt><dd>{f.account.network}</dd></div>}
+   {lineRows(f.lines,bn).filter(r=>r.key!=="payable").map(r=><div key={r.key} className={styles.row}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
+   <div className={styles.row}><dt>{t("In Taka","টাকায়")}</dt><dd>৳{new Intl.NumberFormat("en-BD",{maximumFractionDigits:2}).format(f.lines.payable_minor/100)}</dd></div>
+   <div className={`${styles.row} ${styles.pay}`}><dt>{t("Send exactly","ঠিক এই অঙ্ক পাঠান")}</dt><dd><CopyValue value={foreignText(f.foreign_minor,f.decimals)} bn={bn}/> {f.currency}</dd></div>
+   {f.account.note&&<div className={styles.row}><dt>{t("Note","নোট")}</dt><dd>{f.account.note}</dd></div>}
+  </dl>)}
+  <p className={styles.tip}>{t("The amount uses the shop's own rate. After sending, upload the receipt below. The shop checks it and confirms your payment.","অঙ্কটা দোকানের নিজের রেটে। পাঠানোর পর নিচে রসিদ আপলোড করুন। দোকান যাচাই করে আপনার পেমেন্ট নিশ্চিত করবে।")}</p>
+  {proof}</>}
  </div>;
 }

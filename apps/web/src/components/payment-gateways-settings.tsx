@@ -11,7 +11,7 @@ import {fromForm,toForm,typeLabel,takaText,parseTaka,type Gateway,type GatewayFo
 type Account={id:string;method:string;suffix:string;label:string;enabled:boolean;online:boolean;
  limits:{daily_count:number|null;monthly_count:number|null;daily_amount_minor:number|null;monthly_amount_minor:number|null};
  usage:{day_count:number;day_amount_minor:number;month_count:number;month_amount_minor:number}};
-type Tab="general"|"numbers"|"bank"|"api"|"verification"|"advanced"|"availability";
+type Tab="general"|"numbers"|"bank"|"api"|"foreign"|"verification"|"advanced"|"availability";
 
 export function PaymentGatewaysSettings({workspaceId,bn,environment,canManage}:{workspaceId:string;bn:boolean;environment:string;canManage:boolean}){
  const t=(en:string,b:string)=>bn?b:en;
@@ -132,7 +132,10 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
  const bank=g.kind==="bank";
  // API gateways (Phase 11a) have merchant credentials instead of numbers and are confirmed by the provider's API.
  const api=g.kind==="api";
- const tabs:[Tab,string][]=api?[["general",t("General","সাধারণ")],["api",t("API credentials","API তথ্য")],["availability",t("Availability","সময়")]]
+ // Foreign-currency / crypto gateways (Phase 11e) have the shop's rate and an ID/address; confirmed from the receipt.
+ const foreign=g.kind==="other";
+ const tabs:[Tab,string][]=foreign?[["general",t("General","সাধারণ")],["foreign",t("Rate and account","রেট ও অ্যাকাউন্ট")],["availability",t("Availability","সময়")]]
+  :api?[["general",t("General","সাধারণ")],["api",t("API credentials","API তথ্য")],["availability",t("Availability","সময়")]]
   :bank?[["general",t("General","সাধারণ")],["bank",t("Bank account","ব্যাংক অ্যাকাউন্ট")],["availability",t("Availability","সময়")]]
   :[["general",t("General","সাধারণ")],["numbers",t("Numbers","নম্বর")],["verification",t("Verification","যাচাই")],["advanced",t("Advanced","অ্যাডভান্সড")],["availability",t("Availability","সময়")]];
  return <div className="card" data-testid="gateway-editor"><div className={styles.body}>
@@ -147,6 +150,7 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
    <GatewayQR g={g} src={qrSrc} bn={bn} canManage={canManage} busy={busy} run={run}/></>}
   {tab==="bank"&&<GatewayBank g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run}/>}
   {tab==="api"&&<GatewayApi g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run}/>}
+  {tab==="foreign"&&<GatewayForeign g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run}/>}
   {tab==="numbers"&&<GatewayNumbers g={g} bn={bn} canManage={canManage} busy={busy} call={call} run={run} gateways={gateways}/>}
   {tab==="verification"&&<>
    <label className={styles.field}>{t("Verification method","যাচাইয়ের পদ্ধতি")}<select value={form.verify_method} disabled={ro} onChange={e=>set("verify_method",e.target.value as GatewayForm["verify_method"])}>
@@ -167,7 +171,7 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
     <label className={styles.field}>{t("From (Dhaka time)","শুরু (ঢাকার সময়)")}<input type="time" value={form.pause_start} disabled={ro} aria-invalid={bad==="pause_start"} onChange={e=>set("pause_start",e.target.value)}/></label>
     <label className={styles.field}>{t("Until","শেষ")}<input type="time" value={form.pause_end} disabled={ro} aria-invalid={bad==="pause_end"} onChange={e=>set("pause_end",e.target.value)}/></label></div>}
    <p className={styles.hint}>{t("The range may cross midnight, for example 23:00 to 07:00.","সময়টা মাঝরাত পার হতে পারে, যেমন ২৩:০০ থেকে ০৭:০০।")}</p></>}
-  {tab!=="numbers"&&tab!=="bank"&&tab!=="api"&&<div className={styles.foot}>{canManage&&<button type="button" className="ib pri" disabled={busy} onClick={onSave}>{busy?t("Saving…","সেভ হচ্ছে…"):t("Save","সংরক্ষণ")}</button>}
+  {tab!=="numbers"&&tab!=="bank"&&tab!=="api"&&tab!=="foreign"&&<div className={styles.foot}>{canManage&&<button type="button" className="ib pri" disabled={busy} onClick={onSave}>{busy?t("Saving…","সেভ হচ্ছে…"):t("Save","সংরক্ষণ")}</button>}
    <button type="button" className="ib" onClick={onClose}>{t("Close","বন্ধ")}</button></div>}
  </div></div>;
 }
@@ -234,6 +238,27 @@ function GatewayQR({g,src,bn,canManage,busy,run}:{g:Gateway;src:string;bn:boolea
 }
 
 // Bank account shown to customers on the checkout (Phase 8a). "Other bank" needs the bank's name.
+// The shop's own rate (owner 2026-11-29): Tk for one unit of the gateway's currency, and where customers send it.
+function GatewayForeign({g,bn,canManage,busy,call,run}:{g:Gateway;bn:boolean;canManage:boolean;busy:boolean;
+ call:(p:string,i?:RequestInit)=>Promise<unknown>;run:(job:()=>Promise<unknown>,done:string)=>Promise<void>}){
+ const t=(en:string,b:string)=>bn?b:en;
+ const cur=g.foreign?.currency??({btc:"BTC",eth:"ETH",vodafone_cash:"EGP"} as Record<string,string>)[g.provider]??"USD";
+ const [f,setF]=useState({rate:g.foreign?takaText(g.foreign.rate_minor):"",account_id:g.foreign?.account_id??"",network:g.foreign?.network??"",note:g.foreign?.note??""});
+ const ro=!canManage||busy,rate=parseTaka(f.rate);
+ const crypto=["usdt","usdc","btc","eth"].includes(g.provider);
+ const input=(k:keyof typeof f,label:string,hint="")=><label className={styles.field}>{label}<input value={f[k]} disabled={ro} placeholder={hint} inputMode={k==="rate"?"decimal":"text"} onChange={e=>setF({...f,[k]:e.target.value})}/></label>;
+ return <>
+  <div className={styles.grid2}>{input("rate",t("Rate: Tk for 1 "+cur,"রেট: ১ "+cur+" = কত টাকা"),cur==="USD"?"122.50":"")}
+   {input("account_id",crypto?t("Wallet address","ওয়ালেট ঠিকানা"):g.provider==="paypal_personal"?t("PayPal email","PayPal ইমেইল"):t("Pay ID / account","Pay ID / অ্যাকাউন্ট"))}</div>
+  {crypto&&input("network",t("Network (for example TRC20)","নেটওয়ার্ক (যেমন TRC20)"))}
+  {input("note",t("Note for customers (optional)","কাস্টমারের জন্য নোট (ঐচ্ছিক)"))}
+  {rate===undefined&&<p role="alert" className={styles.hint}>{t("Check the rate.","রেটটা দেখুন।")}</p>}
+  <p className={styles.hint}>{t("Customers see the amount in "+cur+" at this rate, always rounded up, send it and upload the receipt. You confirm it in Payments → Receipts; the order is paid at its Taka amount.","কাস্টমার এই রেটে "+cur+"-এ অঙ্ক দেখবেন (সবসময় উপরের দিকে রাউন্ড), পাঠাবেন আর রসিদ আপলোড করবেন। আপনি Payments → রসিদ-এ নিশ্চিত করবেন; অর্ডার তার টাকার অঙ্কেই paid হবে।")}</p>
+  {canManage&&<span className={styles.foot}><button type="button" className="ib pri" disabled={busy||!rate||f.account_id.trim().length<3}
+   onClick={()=>void run(()=>call(`gateways/${g.id}/foreign`,{method:"POST",body:JSON.stringify({foreign:{rate_minor:rate,account_id:f.account_id,network:f.network,note:f.note}})}),t("Saved.","সংরক্ষিত।"))}>{t("Save","সংরক্ষণ")}</button></span>}
+ </>;
+}
+
 // Merchant credentials are write-only: the API seals them and never sends them back, only "configured".
 const apiFields:Record<string,{key:string;en:string;bn:string;secret?:boolean;long?:boolean}[]>={
  bkash_api:[{key:"username",en:"Username",bn:"Username"},{key:"password",en:"Password",bn:"Password",secret:true},

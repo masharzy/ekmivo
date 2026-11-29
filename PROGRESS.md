@@ -866,6 +866,13 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11e: USD / crypto gateways paid by hand — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner decision 2026-11-29: the shop sets its own rate on each gateway (no outside rate service). Upay/DgePay/EBL API wait for the providers' documents.
+- Done: migration `0289_foreign_gateways.sql`: 8 providers (kind `other`): Binance Pay, Bybit Pay, PayPal (Personal), USDT, USDC, Bitcoin, Ethereum, Vodafone Cash (EGP). `briofold_gateway_foreign` holds the rate (paisa per 1 unit), the Pay ID / wallet address / PayPal email, network and a note. The foreign amount is computed in the database with numeric, always rounded up (1000 Tk at 122.50 = 8.17 USD; at 1.2 crore Tk/BTC = 0.00008334 BTC). Checkout data gains `foreign`. Nothing decides money automatically: the customer uploads the receipt and the shop confirms it in Receipts (0271 path), and the order is paid at its Taka amount.
+- Go: dashboard `POST /gateways/{id}/foreign`. Web: "Rate and account" tab, checkout "Pay in USD or crypto" section in all three layouts with copyable address and exact amount (integer formatting, no floating point) and the receipt panel.
+- Evidence: `tools/testing/sql/foreign-gateway-test.sql` (rounding, refusals, checkout amount), suite 0272–0289 twice, contract tests (receipt panel counts updated 8→11 and themed 3→4 / gateway 2→3, because each layout gains one more panel), `foreignText` unit checks. Applied on the Neon test branch.
+- Open: API-based Stripe, PayPal (merchant), Cryptomus, Paddle are not built yet; there is no on-chain check of crypto payments (the shop checks its wallet). Logos for these providers.
+
 ## Payment automation Phase 11d: PayStation — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 - Done: migration `0288_paystation_api.sql` (provider `paystation_api`, same 0285 money rule). Go `backend/internal/paystationapi` (initiate-payment, transaction-status by invoice, as published at paystation.com.bd/documentation, read 2026-11-29), `checkout/paystation.go`: start records our invoice before opening PayStation's page; the callback carries the invoice in its path, so PayStation's own parameters are not needed or trusted; status success + exact amount → paid, failed → failed, processing/refund → untouched. The shop pays PayStation's charge (`pay_with_charge` 0).
 - Web: Merchant ID / Password fields (write-only), start route follows `*.paystation.com.bd`.
