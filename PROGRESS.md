@@ -850,3 +850,18 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   (bank tab, receipt with bank details, proxy). Applied on the Neon copy of live.
 - Note: the bank account is stored as plain text (it is the shop's own public receiving account shown on
   every checkout), unlike phone numbers which are encrypted.
+
+## Payment automation Phase 9a: UddoktaPay-compatible API — 2026-11-29 (flag BRIOFOLD_UDDOKTAPAY_COMPAT_ENABLED, off)
+- Done: `POST /api/checkout-v2` (and `/api/checkout`), `/api/verify-payment` on the Go API, key in the
+  `RT-UDDOKTAPAY-API-KEY` header (a normal Briofold API key). Requests are translated and handed to the existing
+  merchant API (same key check, scopes, intents and money rules): create answers `{status, message,
+  payment_url, invoice_id}`, verify answers UddoktaPay's fields (status COMPLETED / PENDING / ERROR, amount in
+  Taka, payment_method, metadata). `transaction_id` is empty and `sender_number` only the last four digits,
+  because Briofold never stores a TrxID or full number in clear. `/api/refund-payment` answers that refunds
+  are made in the dashboard. Flag added to set-flag.sh.
+- Evidence: Go tests (flag off 404, translation incl. Bearer key and dropped return_type, missing key 401,
+  verify shape, Taka format).
+- Open (owner decision needed): UddoktaPay plugins check a webhook by comparing a header to the shop's API key;
+  Briofold signs webhooks with HMAC and does not keep API keys in clear, so their webhook check would fail.
+  Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
+  `/api/*` on api.briofold.tech to the Go API.
