@@ -781,3 +781,18 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   table scrolls sideways like Receipts. `scripts/gateway-settings-contract.test.mjs` (Taka/poisha, NULL vs 0, invalid fields, wiring,
   flag gates). Typecheck/lint/build in CI.
 - Next in Phase 6: unclaimed money list, SMS Data tabs (Approved/Awaiting/Used), QR upload for gateways.
+
+## Payment automation Phase 6b: unclaimed money — 2026-11-29 (same flag)
+- Done: `0280_unclaimed_money.sql` + Go `GET /unclaimed-payments`, `POST /unclaimed-payments/{sms}/attach`
+  {"reference"} + Pending page view "Unclaimed money". Lists incoming SMS from the last 30 days that paid
+  nothing and are not held by a Pending case (provider, number suffix, amount, time, why). The shop types the
+  order reference to attach it: recorded like accepting a Pending case (shop-confirmed, decision
+  `manual_attach`), never an SMS-verified payment. Paid or cancelled orders refused; expired orders allowed
+  (money sent late); a reference shared by several orders is refused.
+- SMS Data (Approved/Awaiting/Used): the existing SMS Data page already filters matched / unmatched /
+  ambiguous / pending / invalid / duplicate / cancelled, so no new page; an SMS held by a Pending case still
+  shows "unmatched" there (open question, small).
+- Evidence: `tools/testing/sql/unclaimed-money-test.sql` (list window, no payer/TrxID data, errors, late
+  attach, manual record, twice refused), contract test for wiring. Applied on the Neon copy of live: the
+  owner's shop shows 9 unclaimed payments from the last 30 days (counts only; nothing attached).
+- Still open in Phase 6: QR upload for gateways (checkout QR image).
