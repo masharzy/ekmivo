@@ -1,0 +1,31 @@
+-- Assertions for 0285 (after the full suite in one session: stub, production functions, 0272-0285 twice).
+CREATE OR REPLACE FUNCTION pg_temp.ok(cond boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN IF cond IS NOT TRUE THEN RAISE EXCEPTION 'FAILED: %',msg; END IF; END $$;
+CREATE OR REPLACE FUNCTION pg_temp.err(q text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN EXECUTE q; RETURN 'none'; EXCEPTION WHEN others THEN RETURN SQLSTATE; END $$;
+SELECT set_config('ekmivo.workspace_id','aaaaaaaa-0000-4000-8000-000000000001',false),set_config('ekmivo.environment','live',false);
+CREATE TEMP TABLE ag AS SELECT briofold_gateway_save('aaaaaaaa-0000-4000-8000-000000000001','live',NULL,'{"provider":"bkash_api","type":"api"}',NULL) j;
+SELECT pg_temp.ok((SELECT j->>'kind'='api' AND j->'api'='null' FROM ag),'API gateway, no credentials yet');
+INSERT INTO payment_intents(id,merchant_reference,amount_minor,expires_at) VALUES(md5('api-int')::uuid,'API-1',100000,now()+interval '1 hour');
+INSERT INTO pg05_checkout_tokens VALUES(md5('api-tok')||md5('api-tok2'),'aaaaaaaa-0000-4000-8000-000000000001','live',md5('api-int')::uuid);
+SELECT pg_temp.ok(jsonb_array_length(briofold_checkout_gateways(md5('api-tok')||md5('api-tok2'))->'apis')=0,'not offered without credentials');
+SELECT pg_temp.ok(pg_temp.err(format($q$SELECT briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',%L,'\x01'::bytea,true)$q$,(SELECT j->>'id' FROM ag)))='P7201','too short to be sealed');
+SELECT pg_temp.ok(pg_temp.err($q$SELECT briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(SELECT gateway_id FROM briofold_gateway_accounts LIMIT 1),decode(repeat('ab',40),'hex'),true)$q$)='P7201','wallet gateway has no API credentials');
+UPDATE ag SET j=briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,decode(repeat('ab',40),'hex'),true);
+SELECT pg_temp.ok((SELECT (j->'api'->>'configured')::boolean AND (j->'api'->>'sandbox')::boolean AND NOT j::text LIKE '%abab%' FROM ag),'configured, sealed bytes never in JSON');
+SELECT pg_temp.ok((SELECT x->'lines'->>'payable_minor'='100000' FROM jsonb_array_elements(briofold_checkout_gateways(md5('api-tok')||md5('api-tok2'))->'apis') x),'offered on checkout');
+SELECT pg_temp.ok((briofold_api_checkout(md5('api-tok')||md5('api-tok2'),(SELECT (j->>'id')::uuid FROM ag))->>'payable_minor')='100000','API server gets what it needs');
+-- Start: amount must be what the checkout asks
+SELECT pg_temp.ok(pg_temp.err(format($q$SELECT briofold_api_payment_start(%L,%L,'TR0011A',99999)$q$,md5('api-tok')||md5('api-tok2'),(SELECT j->>'id' FROM ag)))='P7205','wrong amount refused');
+SELECT briofold_api_payment_start(md5('api-tok')||md5('api-tok2'),(SELECT (j->>'id')::uuid FROM ag),'TR0011A',100000);
+-- Finish: failed / less money -> nothing; completed exact -> paid; twice -> same answer
+SELECT briofold_api_payment_start(md5('api-tok')||md5('api-tok2'),(SELECT (j->>'id')::uuid FROM ag),'TR0011B',100000);
+SELECT pg_temp.ok(briofold_api_payment_finish('bkash_api','TR0011B','Completed',99000,NULL)->>'result'='failed','less money is not a payment');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('api-int')::uuid)<>'completed','not paid yet');
+SELECT pg_temp.ok(briofold_api_payment_finish('bkash_api','TR0011A','Completed',100000,repeat('e',64))->>'result'='completed','completed');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('api-int')::uuid)='completed','checkout paid');
+SELECT pg_temp.ok((SELECT decision_reason FROM briofold_payment_proofs WHERE intent_id=md5('api-int')::uuid)='api_bkash_api','recorded as API payment');
+SELECT pg_temp.ok(briofold_api_payment_finish('bkash_api','TR0011A','Completed',100000,repeat('e',64))->>'result'='completed','idempotent');
+SELECT pg_temp.ok(pg_temp.err($q$SELECT briofold_api_payment_finish('bkash_api','NOPE','Completed',1,NULL)$q$)='P7204','unknown payment');
+SELECT pg_temp.ok(jsonb_array_length(briofold_checkout_gateways(md5('api-tok')||md5('api-tok2'))->'apis')=0,'paid checkout offers no API');
+SELECT 'api gateway 0285: all checks passed' AS result;

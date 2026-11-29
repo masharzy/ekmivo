@@ -10,7 +10,9 @@ export type CheckoutAttempt=CheckoutLines&{account_id:string;method:string;type:
  window_end:string|null;pending_enabled:boolean;display_name:string|null;has_qr:boolean};
 export type CheckoutBank={gateway_id:string;display_name:string;lines:CheckoutLines;
  bank:{bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string}};
-export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null;banks:CheckoutBank[]};
+// Phase 11a API gateways (bKash Tokenized Checkout): the customer pays on the provider's page.
+export type CheckoutApi={gateway_id:string;provider:string;display_name:string;lines:CheckoutLines};
+export type CheckoutGateways={gateways:CheckoutGateway[];attempt:CheckoutAttempt|null;banks:CheckoutBank[];apis:CheckoutApi[]};
 
 const int=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 function lines(v:unknown):CheckoutLines|null{
@@ -47,7 +49,13 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
   banks.push({gateway_id:b.gateway_id,display_name:text(b.display_name)||"",lines:l,bank:{bank_name:text(d.bank_name)||"",account_name:d.account_name,
    account_number:d.account_number,branch:text(d.branch)||"",routing_number:text(d.routing_number)||"",swift:text(d.swift)||""}});
  }
- return {gateways,attempt,banks};
+ const apis:CheckoutApi[]=[];
+ for(const raw of Array.isArray(o.apis)?o.apis:[]){
+  const x=raw as Record<string,unknown>,l=lines(x?.lines);
+  if(!l||typeof x.gateway_id!=="string"||x.provider!=="bkash_api")continue;
+  apis.push({gateway_id:x.gateway_id,provider:x.provider,display_name:text(x.display_name)||"",lines:l});
+ }
+ return {gateways,attempt,banks,apis};
 }
 
 const taka=(minor:number)=>new Intl.NumberFormat("en-BD",{minimumFractionDigits:0,maximumFractionDigits:2}).format(minor/100);
