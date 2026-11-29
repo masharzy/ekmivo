@@ -682,3 +682,15 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   production, 41 existing attempts and 8 gateways exact, new gateway gets 10 Tk.
 - Not verified: a full checkout through the production attempt issuance (plan-allowance trigger needs a full shop
   setup); the tolerance trigger runs before it and only sets two columns.
+
+## Phone SMS number attribution fix — 2026-11-29 (owner: fix now)
+- Done: `0276_phone_number_attribution.sql`. A forwarding phone does not say which SIM an SMS arrived on, and the
+  phone-to-number link (pg06_devices) is empty in production. When no checkout fitted the amount exactly,
+  pg06_phone_candidate used the shop's first number of that method. New order: fitting checkout (unchanged) ->
+  the payer's checkouts in their window, any amount, all on one number -> the payer's latest checkout of the method
+  in 24 hours -> the shop's only number of the method -> first number (unchanged fallback). Only chooses the number;
+  the matcher still decides with its own rules. Replaced only if it is the 0275 version (md5).
+- Evidence: `tools/testing/sql/phone-attribution-test.sql` passes with 0276 and fails without it (short payment put
+  on the wrong number). On the Neon copy: applied; all 51 historic unmatched receipts get the same number as before.
+- Correction: the 2 "other number" cases seen on 2026-11-26 were not wrong attribution. The payer's checkout on the
+  other number was created 20 hours and 33 days before the SMS (different, older checkouts).
