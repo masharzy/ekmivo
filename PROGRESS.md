@@ -872,7 +872,9 @@ Owner asleep 2026-11-30 01:18: "choose what you think best and keep going". Paym
 - Editor: "Questions customers ask" card only when the flag is on (server prop); empty rows are dropped on save. Editor preview shows the FAQ on the pay step (text set with textContent, not HTML).
 - Checkout: questions under the payment form in all three layouts, only when Go answers the gateways request (flag on) and the shop added some.
 - Reports CSV export includes the Gateways rows (Taka, plus a USD row for USD gateways).
+- Developer docs (webhooks): `payment.confirmed` described with an example.
 - Evidence: contract test (validation edge cases, flag gating, three layouts, CSV rows), preview script still parses. No screenshots (needs a running app with the flag on).
+- Open (owner decision later): per-payment `webhook_url` endpoints (created automatically at checkout creation) have the `payment.confirmed` switch off like all endpoints, so simple-API merchants get it only if they switch that endpoint on.
 
 ## Payment automation Phase 12c: store plugins (PHP SDK, WHMCS, Tutor LMS) — 2026-11-30
 Owner 2026-11-30: of Paymently's 13 plugins only the popular ones now: WordPress/WooCommerce (exists), WHMCS, Tutor LMS. Owner's idea: reuse existing plugins with our name; licences checked (PipraPay WHMCS MIT, UddoktaPay Tutor LMS MIT; several others have no licence and cannot be copied).
