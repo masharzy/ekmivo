@@ -334,7 +334,7 @@ export function CheckoutExperience({locale,token,initialMethod,initialAccount,su
         <li><span>1</span>{bn?"উপরের পার্সোনাল অ্যাকাউন্ট নম্বর কপি করুন":"Copy the personal account number above"}</li>
         <li><span>2</span>{bn?methods[selectedMethod]+" অ্যাপ থেকে 'সেন্ড মানি' নির্বাচন করুন":"Open "+methods[selectedMethod]+" and choose Send Money"}</li>
        </ol>
-       {selectedMethod!=="rocket"&&<div className="provider-instruction-graphic ek-send-money-guide"
+       {(selectedMethod==="bkash"||selectedMethod==="nagad")&&<div className="provider-instruction-graphic ek-send-money-guide"
          aria-label={bn?"সেন্ড মানি বেছে নেওয়ার নির্দেশনা":"How to select Send Money"}>
         <img alt={bn?"সেন্ড মানি অপশন দেখানো আসল অ্যাপ স্ক্রিনশট":"Actual app screenshot showing Send Money"} 
          src={selectedMethod==="bkash"?"/payment-assets/bkash-send-money.gif":"/payment-assets/nagad-send-money.gif"}

@@ -4,11 +4,16 @@ import {compactOrderReference} from "../lib/checkout-return";
 import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import type {MerchantBrandInfo} from "./merchant-brand";
 import type {CheckoutThemeConfig} from "../lib/checkout-theme";
-import {type PayMethod,payNames} from "./provider-mark";
+import {type PayMethod,payNames,walletIcon} from "./provider-mark";
 import "./themed-checkout.css";
 export type ThemeStep='pay'|'payer'|'waiting'|'success'|'cancelled'|'expired';
-export const walletColors={bkash:['#E2136E','#A6104F'],nagad:['#F37021','#E2231A'],rocket:['#8C3494','#4E1A6B']};
-export function WalletToken({method}:{method:PayMethod}){return <span className="pm">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/payment-assets/${method}-icon.png`} alt="" aria-hidden="true"/></span>}
+// The original three keep their brand colours; the other wallets use the neutral pair until the owner
+// approves their colours (no invented brand colours).
+const neutralPair:[string,string]=['#2B2D3A','#15161C'];
+export const walletColors:Record<PayMethod,[string,string]>={bkash:['#E2136E','#A6104F'],nagad:['#F37021','#E2231A'],rocket:['#8C3494','#4E1A6B'],
+ upay:neutralPair,tap:neutralPair,okwallet:neutralPair,cellfin:neutralPair,mcash:neutralPair,ipay:neutralPair,pathaopay:neutralPair,
+ telecash:neutralPair,tallypay:neutralPair,dgepay:neutralPair};
+export function WalletToken({method}:{method:PayMethod}){const src=walletIcon(method);return <span className="pm">{src?/* eslint-disable-next-line @next/next/no-img-element */<img src={src} alt="" aria-hidden="true"/>:<b aria-hidden="true">{payNames[method].charAt(0)}</b>}</span>}
 function BrandMark({config}:{config:CheckoutThemeConfig}){return config.store.logo?<div className="tk-mk has-logo" style={{borderRadius:config.store.radius}}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={config.store.logo} alt=""/></div>:<div className="tk-mk">{config.store.name.trim().charAt(0).toUpperCase()}</div>}
 
 function safeMerchantUrl(value?:string){
