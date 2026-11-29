@@ -73,7 +73,7 @@ export async function runPG05Browser({control,goOrigin,tenant,sessions,token,exp
   // payer-locked in PG04's actual isolated financial database above.
   const checkoutUrl=origin+"/en/checkout/"+token;
   const [loaded]=await Promise.all([
-   page.waitForResponse(r=>r.url().includes("/api/checkout/"+token)&&r.request().method()==="GET"),
+   page.waitForResponse(r=>new URL(r.url()).pathname==="/api/checkout/"+token&&r.request().method()==="GET"),
    page.goto(checkoutUrl)
   ]);
   assert.equal(loaded.status(),200,"real checkout did not load");
@@ -95,7 +95,8 @@ export async function runPG05Browser({control,goOrigin,tenant,sessions,token,exp
    const p=await c.newPage();
    try{
     const [checkResponse]=await Promise.all([
-     p.waitForResponse(r=>r.url().includes("/api/checkout/"+token)&&r.request().method()==="GET"),
+     // exact path: the page also reads /proof and /gateways, which answer 404 while their flags are off
+     p.waitForResponse(r=>new URL(r.url()).pathname==="/api/checkout/"+token&&r.request().method()==="GET"),
      p.goto(origin+"/"+locale+"/checkout/"+token)
     ]);
     assert.equal(checkResponse.status(),200,"localized checkout API failed");

@@ -55,8 +55,8 @@ test("the proxy hides the feature unless Go answers",()=>{
 test("every checkout layout shows the gateway parts and the amount to send",()=>{
  const page=web("components/checkout-experience.tsx"),gw=web("components/gateway-checkout.tsx"),proof=web("components/payment-proof-panel.tsx"),css=web("components/checkout-gateway-notes.module.css");
  for(const skin of ["themed","gateway","classic"]){
-  assert.match(page,new RegExp(`GatewayPickNotes gateway=\\{pickedGateway\\} bn=\\{bn\\} skin="${skin}"`),skin+" pick notes");
-  assert.match(page,new RegExp(`GatewaySendNotes data=\\{gw\\} bn=\\{bn\\} skin=(\\\\)?"${skin}`),skin+" send notes");
+  assert.match(page,new RegExp(`GatewayPickNotes gateway=\\{pickedGateway\\} bn=\\{bn\\} look="${skin}"`),skin+" pick notes");
+  assert.match(page,new RegExp(`GatewaySendNotes data=\\{gw\\} bn=\\{bn\\} look=(\\\\)?"${skin}`),skin+" send notes");
   assert.match(css,new RegExp(`data-skin=${skin}`),skin+" styles");
  }
  assert.match(page,/'Send ৳'\+sendAmount\+'/,"themed heading says what to send");

@@ -22,7 +22,7 @@ export function useCheckoutGateways(token:string,key:string){
 }
 
 // Before a number is picked: notes for the picked tile (charge/discount lines, closed, limits).
-export function GatewayPickNotes({gateway,bn,skin}:{gateway:CheckoutGateway|undefined;bn:boolean;skin:NotesSkin}){
+export function GatewayPickNotes({gateway,bn,look:skin}:{gateway:CheckoutGateway|undefined;bn:boolean;look:NotesSkin}){
  if(!gateway)return null;
  const off=unavailableNote(gateway,bn),rows=lineRows(gateway.lines,bn);
  if(!off&&!rows.length&&gateway.verify_method!=="trx_id")return null;
@@ -34,7 +34,7 @@ export function GatewayPickNotes({gateway,bn,skin}:{gateway:CheckoutGateway|unde
 }
 
 // After the number is picked: what to send, line by line, which option to use, and the TrxID rule.
-export function GatewaySendNotes({data,bn,skin}:{data:CheckoutGateways|null;bn:boolean;skin:NotesSkin}){
+export function GatewaySendNotes({data,bn,look:skin}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin}){
  const a=data?.attempt;
  if(!a)return null;
  const how=sendInstruction(a.type,bn);
