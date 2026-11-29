@@ -32,14 +32,23 @@ func (s *Service) HandleReports(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw []byte
 	var refundRaw []byte
+	var gatewayRaw []byte
 	e = s.creationScoped(r.Context(), ws, realm, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), "SELECT pg13_reports($1::uuid,$2,$3,$4,$5::uuid)",
 			ws, realm, start, end, nullableID(account)).Scan(&raw); err != nil {
 			return err
 		}
 		// Include late receipts whose seller refund case has no verified payment.
-		return tx.QueryRow(r.Context(), "SELECT pg56_refund_summary($1::uuid,$2,$3,$4,$5::uuid)",
-			ws, realm, start, end, nullableID(account)).Scan(&refundRaw)
+		if err := tx.QueryRow(r.Context(), "SELECT pg56_refund_summary($1::uuid,$2,$3,$4,$5::uuid)",
+			ws, realm, start, end, nullableID(account)).Scan(&refundRaw); err != nil {
+			return err
+		}
+		// Phase 12a (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED): payments by gateway, including API payments
+		// and receipt-confirmed checkouts that the SMS totals above do not count.
+		if paymentGatewaysEnabled() && account == "" {
+			return tx.QueryRow(r.Context(), "SELECT briofold_gateway_report($1::uuid,$2,$3,$4)", ws, realm, start, end).Scan(&gatewayRaw)
+		}
+		return nil
 	})
 	if e != nil {
 		mapped(w, e)
@@ -61,6 +70,9 @@ func (s *Service) HandleReports(w http.ResponseWriter, r *http.Request) {
 	data["open_requested_refund_minor"] = refunds.OpenRequestedMinor
 	// Returned is seller-reported, never independently verified.
 	data["seller_reported_returned_minor"] = refunds.SellerReportedReturnedMinor
+	if len(gatewayRaw) > 0 && string(gatewayRaw) != "null" {
+		data["gateways"] = json.RawMessage(gatewayRaw)
+	}
 	// Aggregate reports are readable by authorized lower-privilege members, but
 	// invoice-linked customer names and receiving-account identifiers are not.
 	// Enforce this on the HTTP payload itself; hiding a UI tab is insufficient.
@@ -74,6 +86,7 @@ func restrictFinancialReportDetail(data map[string]any, role string) {
 	}
 	data["customers"] = []any{}
 	data["accounts"] = []any{}
+	// Gateway totals are aggregates (no customer or number), so they stay; nothing to strip.
 }
 func (s *Service) HandleNotifications(w http.ResponseWriter, r *http.Request) {
 	ws, realm := r.PathValue("workspaceID"), explicitRealm(r)

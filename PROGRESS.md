@@ -866,6 +866,13 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 12a: report by gateway — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+- Why: the existing report (`pg13_reports`) counts only payments matched from SMS. API payments and receipt-confirmed checkouts (bank, USD/crypto by hand) were in no report.
+- Done: migration `0292_gateway_report.sql` (read only): `briofold_gateway_report` — SMS payments by the gateway their number belongs to (+ charge/discount), SMS payments on numbers with no gateway, completed API payments by gateway (Taka, and USD total for USD gateways), receipt-confirmed checkouts as one line (a receipt does not say which gateway). Scope-checked, range ≤366 days.
+- Go: `GET /reports` adds `gateways` when the flag is on and no account filter is set. Web: Reports gets a "Gateways" tab only when that data is present (way: SMS match / Provider API / Receipt, payments, amount, USD beside it, total).
+- Evidence: `tools/testing/sql/gateway-report-test.sql` (each API payment and each SMS payment counted once, receipts not double counted with API, Stripe Taka+USD, refusals, other realm), suite 0272–0292 twice, `gateway-report` unit test; run on the Neon test branch against the real schema (empty totals there). Test stub `financial_payments` gained `verified_at` like production.
+- Open: summary cards still show SMS-verified totals only (labelled as verified); receipt-confirmed checkouts are not attributed to a gateway; CSV export does not include the Gateways tab yet.
+
 ## Payment automation Phase 11g: Cryptomus — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 Owner 2026-11-29: Cryptomus, then Phase 12; Paddle left out until a shop needs it (it is for software/subscriptions).
 - Done: migration `0291_cryptomus_api.sql` (provider `cryptomus_api`, USD at the shop's rate, 0290 rule). Go `backend/internal/cryptomusapi` (invoice create and info, sign = md5(base64(body)+key) as published at doc.cryptomus.com), `checkout/cryptomus.go`: our order id is recorded before the invoice; the return and Cryptomus's server callback only trigger a read of the invoice (bodies not trusted); paid/paid_over + exact USD invoice amount → paid; wrong_amount/fail/cancel → failed; waiting statuses leave the checkout open until the callback.

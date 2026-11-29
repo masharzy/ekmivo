@@ -7,6 +7,7 @@ import type {FormEvent} from "react";
 import Link from "next/link";
 import {FinancialIcon as DashboardIcon} from "./financial-icon";
 import {PaymentReportLedger} from "./payment-report-ledger";
+import {gatewayReportRows,gatewayReportTotal} from "../lib/gateway-report";
 import "./ek-financial-pages.css";
 
 type Locale="en"|"bn";
@@ -25,7 +26,7 @@ type Report={
 type AccountOption={id:string;method:string;display_suffix:string};
 type Filters={from:string;to:string;account:string};
 type Preset="7"|"30"|"90"|"custom";
-type Section="summary"|"payments"|"methods"|"customers"|"refunds"|"payouts";
+type Section="summary"|"payments"|"methods"|"gateways"|"customers"|"refunds"|"payouts";
 type ViewState={report:Report;filters:Filters};
 type CompareSnapshot={key:string;report:Report;from:string;to:string};
 function previousPeriod(filters:Filters):Filters|null{
@@ -41,6 +42,8 @@ function changePercent(current:number,previous:number):string|null{
 }
 
 const sections:Section[]=["summary","payments","methods","customers","refunds","payouts"];
+// Phase 12a: the Gateways tab appears only when the report carries gateway totals (flag on, no account filter).
+const gatewaySections:Section[]=["summary","payments","methods","gateways","customers","refunds","payouts"];
 const millis=86400000;
 function dhakaToday(){return new Date(Date.now()+6*3600000).toISOString().slice(0,10)}
 function startDate(end:string,days:number){return new Date(Date.parse(end+"T00:00:00Z")-(days-1)*millis).toISOString().slice(0,10)}
@@ -129,7 +132,7 @@ export function PaymentReports({locale,workspaceId,environment,canReveal,canExpo
 
  const applies=draft.from===applied.from&&draft.to===applied.to&&draft.account===applied.account;
  const pending=useMemo(()=>dateRange(draft),[draft]);
- const labels:Record<Section,string>={summary:t("Summary","সারাংশ"),payments:t("Payments","পেমেন্ট"),methods:t("Methods","মাধ্যম"),customers:t("Customers","গ্রাহক"),refunds:t("Refunds","রিফান্ড"),payouts:t("Payouts","পেআউট")};
+ const labels:Record<Section,string>={summary:t("Summary","সারাংশ"),payments:t("Payments","পেমেন্ট"),methods:t("Methods","মাধ্যম"),gateways:t("Gateways","গেটওয়ে"),customers:t("Customers","গ্রাহক"),refunds:t("Refunds","রিফান্ড"),payouts:t("Payouts","পেআউট")};
  const refundLabels:Record<string,string>={requested:t("Requested","অনুরোধ"),reviewing:t("In review","পর্যালোচনায়"),approved:t("Approved","অনুমোদিত"),rejected:t("Rejected","প্রত্যাখ্যাত"),seller_reported_returned:t("Seller reported returned","বিক্রেতার ফেরত রিপোর্ট"),cancelled:t("Cancelled","বাতিল")};
 
  useEffect(()=>{
@@ -196,6 +199,7 @@ export function PaymentReports({locale,workspaceId,environment,canReveal,canExpo
  function apply(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!pending){setError(t("Select a valid date range, up to 366 days.","সর্বোচ্চ ৩৬৬ দিনের সঠিক তারিখ দিন।"));return}setError("");setApplied({...draft});setRefresh(n=>n+1)}
  function quick(days:7|30|90){const to=dhakaToday(),from=startDate(to,days);const next={...draft,from,to};setPreset(String(days) as Preset);setDraft(next);setApplied(next);setRefresh(n=>n+1)}
  const displayed=response?.report??null;
+ const gatewayRows=displayed?gatewayReportRows((displayed as unknown as {gateways?:unknown}).gateways,locale==="bn"):null;
  const active=response?.filters??applied;
  const stale=Boolean(response&&(loading||error||!applies||active.from!==applied.from||active.to!==applied.to||active.account!==applied.account));
  const generated=displayed&&!Number.isNaN(Date.parse(displayed.generated_at))?new Intl.DateTimeFormat(bn?"bn-BD":"en-BD",{timeZone:"Asia/Dhaka",dateStyle:"medium",timeStyle:"short"}).format(new Date(displayed.generated_at)):"";
@@ -246,11 +250,12 @@ export function PaymentReports({locale,workspaceId,environment,canReveal,canExpo
      <div className="split">{matching.map((value,i)=>value>0?<i key={i} style={{flex:value,background:["var(--ok)","var(--warn)","var(--ac)"][i]}}/>:null)}</div>
      <div className="leg">{([["Matched","মিলেছে"],["Not matched","মেলেনি"],["Statement matches","স্টেটমেন্টে মিলেছে"]] as const).map(([en,bd],i)=><div key={en} style={{"--c":["var(--ok)","var(--warn)","var(--ac)"][i]} as React.CSSProperties}><span>{t(en,bd)}</span><b dir="ltr">{money(matching[i])}</b><em>{percent(matching[i])}% {t("of total","মোটের")}</em></div>)}</div>
     </section></>:!loading&&<div className="empty"><b>{t("No report available yet","এখনো রিপোর্ট পাওয়া যায়নি")}</b></div>}
-   <section className="card"><div className="bh"><h3>{t("Breakdown","বিভাগভিত্তিক হিসাব")}</h3></div><div className="tabs" role="tablist" aria-label={t("Report sections","রিপোর্টের বিভাগ")}>{sections.map(id=><button key={id} role="tab" type="button" className="tab" aria-selected={section===id} onClick={()=>setSection(id)}>{labels[id]}</button>)}</div>
+   <section className="card"><div className="bh"><h3>{t("Breakdown","বিভাগভিত্তিক হিসাব")}</h3></div><div className="tabs" role="tablist" aria-label={t("Report sections","রিপোর্টের বিভাগ")}>{(gatewayRows?gatewaySections:sections).map(id=><button key={id} role="tab" type="button" className="tab" aria-selected={section===id} onClick={()=>setSection(id)}>{labels[id]}</button>)}</div>
     <div className="tw" role="tabpanel">
     {section==="payments"&&canReveal&&<PaymentReportLedger key={JSON.stringify([workspaceId,environment,applied.from,applied.to,applied.account])} locale={locale} workspaceId={workspaceId} environment={environment} period={applied} canReveal={canReveal}/>}
     {section==="payments"&&!canReveal&&<div className="empty">{t("You do not have access to payment details.","পেমেন্টের বিস্তারিত দেখার অনুমতি নেই।")}</div>}
     {displayed&&section==="summary"&&<table><thead><tr><th>{t("Day","দিন")}</th><th>{t("Payments","পেমেন্ট")}</th><th className="r">{t("Verified volume","যাচাইকৃত পরিমাণ")}</th></tr></thead><tbody>{displayed.daily.map(day=><tr key={day.day}><td><b>{day.day}</b></td><td>{day.payment_count??"—"}</td><td className="r amt">{money(day.amount_minor)}</td></tr>)}</tbody>{displayed.daily.length>1&&<tfoot><tr><td>{t("Total","মোট")}</td><td>{displayed.payment_count}</td><td className="r amt">{money(displayed.verified_gross_minor)}</td></tr></tfoot>}</table>}
+    {displayed&&section==="gateways"&&gatewayRows&&(gatewayRows.length?<table><thead><tr><th>{t("Gateway","গেটওয়ে")}</th><th>{t("How","কীভাবে")}</th><th>{t("Payments","পেমেন্ট")}</th><th className="r">{t("Amount","পরিমাণ")}</th></tr></thead><tbody>{gatewayRows.map(row=><tr key={row.key}><td>{row.name}</td><td>{row.way==="sms"?t("SMS match","SMS মিলিয়ে"):row.way==="api"?t("Provider API","Provider API"):t("Receipt","রসিদ")}</td><td>{row.payments}</td><td className="r amt">{money(row.amount_minor)}{row.provider_amount!==null&&<small> · {Math.floor(row.provider_amount/100)}.{String(row.provider_amount%100).padStart(2,"0")} {row.currency}</small>}</td></tr>)}<tr><td><b>{t("Total","মোট")}</b></td><td/><td><b>{gatewayReportTotal(gatewayRows).payments}</b></td><td className="r amt"><b>{money(gatewayReportTotal(gatewayRows).amount_minor)}</b></td></tr></tbody></table>:<div className="empty"><b>{t("No payments in this period","এই সময়ে কোনো পেমেন্ট নেই")}</b></div>)}
     {displayed&&section==="methods"&&<table><thead><tr><th>{t("Method","মাধ্যম")}</th><th>{t("Payments","পেমেন্ট")}</th><th>{t("Share","অংশ")}</th><th className="r">{t("Verified volume","যাচাইকৃত পরিমাণ")}</th></tr></thead><tbody>{displayed.methods.map(row=>{const share=displayed.verified_gross_minor?Math.round(row.amount_minor/displayed.verified_gross_minor*100):0;return <tr key={row.method}><td>{row.method}</td><td>{row.payment_count}</td><td><span className="share"><i style={{width:share+"%"}}/></span>{share}%</td><td className="r amt">{money(row.amount_minor)}</td></tr>})}</tbody></table>}
     {displayed&&section==="customers"&&<table><thead><tr><th>{t("Customer","গ্রাহক")}</th><th>{t("Payments","পেমেন্ট")}</th><th className="r">{t("Verified volume","যাচাইকৃত পরিমাণ")}</th></tr></thead><tbody>{displayed.customers.map(row=><tr key={row.customer_id}><td>{row.name||row.reference||row.customer_id}</td><td>{row.payment_count}</td><td className="r amt">{money(row.amount_minor)}</td></tr>)}</tbody></table>}
     {displayed&&section==="refunds"&&<table><thead><tr><th>{t("Status","অবস্থা")}</th><th>{t("Requests","অনুরোধ")}</th><th className="r">{t("Amount","পরিমাণ")}</th></tr></thead><tbody>{displayed.refunds.map((row,i)=><tr key={row.status+i}><td><span className={"bd "+(row.status==="approved"?"approved":row.status==="cancelled"?"cancelled":row.status==="rejected"?"declined":"pending")}>{refundLabels[row.status]||row.status}</span></td><td>{row.request_count}</td><td className="r amt">{money(row.amount_minor)}</td></tr>)}</tbody></table>}

@@ -121,3 +121,18 @@ test("foreign gateways: shop's own rate, exact amount text, receipt on the check
  assert.equal(foreignText(5,2),"0.05");
  assert.equal(foreignText(1200,0),"1200");
 });
+
+test("gateway report: rows from SMS, API and receipts, totals, tab only with data",async()=>{
+ const {gatewayReportRows,gatewayReportTotal}=await import("../src/lib/gateway-report.ts");
+ assert.equal(gatewayReportRows(undefined,false),null,"flag off: no Gateways tab");
+ const rows=gatewayReportRows({sms:[{gateway_id:"g1",provider:"bkash",provider_name:"bKash",display_name:"bKash Personal",amount_minor:300000,payment_count:3}],
+  sms_without_gateway:{amount_minor:5000,payment_count:1},
+  api:[{gateway_id:"g2",provider:"stripe_api",provider_name:"Stripe",display_name:"",currency:"USD",amount_minor:100000,payment_count:1,provider_amount:817},
+   {gateway_id:"g3",provider:"bkash_api",provider_name:"bKash API",display_name:"",currency:"BDT",amount_minor:50000,payment_count:1,provider_amount:null}],
+  receipts:{amount_minor:20000,payment_count:2}},false);
+ assert.deepEqual(rows.map(r=>[r.way,r.name,r.amount_minor,r.provider_amount]),[["sms","bKash Personal",300000,null],["api","Stripe",100000,817],
+  ["api","bKash API",50000,null],["receipt","Confirmed by the shop from a receipt",20000,null],["sms","Older numbers (no gateway)",5000,null]]);
+ assert.deepEqual(gatewayReportTotal(rows),{payments:8,amount_minor:475000});
+ const page=web("components/payment-reports.tsx");
+ assert.match(page,/\(gatewayRows\?gatewaySections:sections\)/);
+});

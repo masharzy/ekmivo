@@ -62,7 +62,7 @@ CREATE TABLE financial_inbound_events(id uuid PRIMARY KEY DEFAULT gen_random_uui
  source_kind text NOT NULL DEFAULT 'device_sms');
 CREATE TABLE financial_payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,
  attempt_id uuid NOT NULL UNIQUE,observation_id uuid NOT NULL UNIQUE,verified_amount_minor bigint NOT NULL CHECK(verified_amount_minor>0),
- currency char(3) NOT NULL,verification_method text NOT NULL,policy_version integer NOT NULL);
+ currency char(3) NOT NULL,verification_method text NOT NULL,policy_version integer NOT NULL,verified_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE financial_allocations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,
  payment_id uuid NOT NULL,intent_id uuid NOT NULL,amount_minor bigint NOT NULL CHECK(amount_minor>0),currency char(3) NOT NULL);
 CREATE TABLE pg07_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,
