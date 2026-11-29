@@ -52,8 +52,8 @@ export function parseCheckoutGateways(json:unknown):CheckoutGateways|null{
  const apis:CheckoutApi[]=[];
  for(const raw of Array.isArray(o.apis)?o.apis:[]){
   const x=raw as Record<string,unknown>,l=lines(x?.lines);
-  if(!l||typeof x.gateway_id!=="string"||(x.provider!=="bkash_api"&&x.provider!=="nagad_api"))continue;
-  apis.push({gateway_id:x.gateway_id,provider:x.provider,display_name:text(x.display_name)||"",lines:l});
+  if(!l||typeof x.gateway_id!=="string"||!["bkash_api","nagad_api","sslcommerz_api"].includes(x.provider as string))continue;
+  apis.push({gateway_id:x.gateway_id,provider:x.provider as string,display_name:text(x.display_name)||"",lines:l});
  }
  return {gateways,attempt,banks,apis};
 }

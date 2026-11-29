@@ -866,6 +866,12 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 11c: SSLCommerz — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+- Done: migration `0287_sslcommerz_api.sql` (provider `sslcommerz_api`, same 0285 money rule). Go `backend/internal/sslcommerzapi` (session, validate by val_id, find by tran_id), `checkout/sslcommerz.go`: start records the attempt before opening the hosted page; `POST /v1/public/api-gateways/sslcommerz/{success|fail|cancel}/{token}/{gatewayID}` validates with SSLCommerz (posted fields not trusted) and returns the customer with 303. Paid = VALID/VALIDATED, BDT, exact amount. Risk-flagged (risk_level 1) payments leave the checkout open for the shop to decide in SSLCommerz. Declined attempts are marked failed; the customer can try again.
+- Web: Store ID / Store password fields (write-only), checkout note that SSLCommerz takes cards, banks and wallets, start route follows `*.sslcommerz.com`.
+- Evidence: `sslcommerzapi/client_test.go` against a fake SSLCommerz (run locally, pass), SQL suite 0272–0287 twice (decline then pay), Go handler test (flag off), contract test. Applied on the Neon test branch.
+- Open: SSLCommerz requires customer name/email/phone fields; Briofold sends neutral placeholders (no personal data) — confirm SSLCommerz accepts this for live stores. No IPN listener yet (a lost browser return is not recovered until IPN or a check is added). Needs SSLCommerz sandbox store (free sign-up at developer.sslcommerz.com — guess, not checked).
+
 ## Payment automation Phase 11b: Nagad API — 2026-11-29 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
 Owner 2026-11-29 20:54: order agreed — Nagad API, then SSLCommerz, then Upay/DgePay/PayStation, crypto/USD last (after the rate decision); then Phase 12.
 - Done: migration `0286_nagad_api.sql` (provider `nagad_api`; `briofold_gateway_api_provider` scoped lookup so the API checks the right credentials before sealing). Same money rule as 0285: confirmed only for Nagad verify status Success (stored as Completed) and the exact amount, once.
