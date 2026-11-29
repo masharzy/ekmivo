@@ -6,14 +6,14 @@ export type Gateway={id:string;provider:string;provider_name:string;logo:string|
  fixed_charge_minor:number;percent_charge_bp:number;underpaid_tolerance_minor:number;overpaid_tolerance_minor:number|null;
  verify_method:"sender"|"trx_id";payment_window_minutes:number|null;pending_enabled:boolean;auto_pending_above_minor:number|null;
  pause_enabled:boolean;pause_start:string|null;pause_end:string|null;paused_now:boolean;has_qr:boolean;status:"active"|"disabled";
- position:number;version:number;account_count:number;kind?:string;bank?:BankAccount|null};
+ position:number;version:number;account_count:number;kind?:string;bank?:BankAccount|null;balance_check?:"off"|"warn"|"pending"};
 export type BankAccount={bank_name:string;account_name:string;account_number:string;branch:string;routing_number:string;swift:string};
 export type Provider={code:string;name:string;kind:string;types:string[];logo:string|null};
 
 // Text in the form: every field is a string so an empty box stays empty.
 export type GatewayForm={label:string;display_name:string;min:string;max:string;fixed_discount:string;percent_discount:string;
  fixed_charge:string;percent_charge:string;underpaid:string;overpaid:string;verify_method:"sender"|"trx_id";window:string;
- pending_enabled:boolean;auto_pending:string;pause_enabled:boolean;pause_start:string;pause_end:string};
+ pending_enabled:boolean;auto_pending:string;pause_enabled:boolean;pause_start:string;pause_end:string;balance_check:"off"|"warn"|"pending"};
 
 export function takaText(minor:number|null|undefined):string{
  if(minor===null||minor===undefined)return "";
@@ -50,7 +50,7 @@ export function toForm(g:Gateway):GatewayForm{
   underpaid:g.underpaid_tolerance_minor?takaText(g.underpaid_tolerance_minor):"",overpaid:takaText(g.overpaid_tolerance_minor),
   verify_method:g.verify_method,window:g.payment_window_minutes===null?"":String(g.payment_window_minutes),
   pending_enabled:g.pending_enabled,auto_pending:takaText(g.auto_pending_above_minor),
-  pause_enabled:g.pause_enabled,pause_start:g.pause_start??"",pause_end:g.pause_end??""};
+  pause_enabled:g.pause_enabled,pause_start:g.pause_start??"",pause_end:g.pause_end??"",balance_check:g.balance_check??"off"};
 }
 
 export type FieldError=keyof GatewayForm;
@@ -71,7 +71,7 @@ export function fromForm(f:GatewayForm):{body:Record<string,unknown>}|{error:Fie
   fixed_discount_minor:fd??0,percent_discount_bp:pd??0,fixed_charge_minor:fc??0,percent_charge_bp:pc??0,
   underpaid_tolerance_minor:under??0,overpaid_tolerance_minor:over,verify_method:f.verify_method,payment_window_minutes:win,
   pending_enabled:f.pending_enabled,auto_pending_above_minor:auto,pause_enabled:f.pause_enabled,
-  pause_start:f.pause_enabled||f.pause_start?f.pause_start||null:null,pause_end:f.pause_enabled||f.pause_end?f.pause_end||null:null}};
+  pause_start:f.pause_enabled||f.pause_start?f.pause_start||null:null,pause_end:f.pause_enabled||f.pause_end?f.pause_end||null:null,balance_check:f.balance_check}};
 }
 
 export function typeLabel(type:string,bn:boolean):string{

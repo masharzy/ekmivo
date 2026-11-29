@@ -64,8 +64,17 @@ func (s *Service) handlePhoneForward(w http.ResponseWriter,r *http.Request,raw [
  if json.Unmarshal(raw,&event)!=nil || event.EnrollmentID!=phoneID ||
   event.Environment!=realm || event.Kind!="device_sms" ||
   event.Sequence<=0 || event.ConfigurationVersion<0 ||
-  !strings.HasPrefix(event.Binding,"sms:") || len(event.Binding)>80 ||
-  !paymentSMSSource(event.Source,event.Evidence) {
+  !strings.HasPrefix(event.Binding,"sms:") || len(event.Binding)>80 {
+  fail(w,422,"IRRELEVANT_RECEIPT_REJECTED");return
+ }
+ if !paymentSMSSource(event.Source,event.Evidence) {
+  // Phase 10a: a wallet SMS that is not a payment received (cash out, payment,
+  // send money) still moves the balance. Only its balance and time are kept; the
+  // text itself is not stored.
+  if balanceChainEnabled() && !s.budget(w,"phone-forward|"+phoneID,1500){return}
+  if s.recordBalanceOnly(r,phoneID,realm,event.Source,event.Binding,event.Evidence,event.ObservedAt) {
+   write(w,202,map[string]any{"ack":"balance_recorded"});return
+  }
   fail(w,422,"IRRELEVANT_RECEIPT_REJECTED");return
  }
  if !s.budget(w,"phone-forward|"+phoneID,1500){return}
@@ -133,6 +142,11 @@ func (s *Service) handlePhoneForward(w http.ResponseWriter,r *http.Request,raw [
   }
  }
 
+ // Phase 10a: remember the balance this receipt states, before matching reads it.
+ if parsed!=nil && senderOK {
+  s.recordBalancePoint(r,pool,phoneID,event.Binding,parsed.Method,parsed.TransactionAt,event.Evidence,parsed.Amount,
+   deviceevidence.Identity(s.PayerKey,"receipt|"+parsed.Method+"|"+parsed.Reference))
+ }
  eventID:=r.Header.Get("X-Briofold-Event-ID")
  cipher,e:=deviceevidence.Encrypt(s.Pipeline.Key,[]byte(event.Evidence),phoneID+"|"+eventID)
  if e!=nil{logPhoneIngestFailure("receipt_encryption",e);fail(w,503,"EVIDENCE_ENCRYPTION_UNAVAILABLE");return}

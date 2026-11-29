@@ -865,3 +865,19 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Briofold signs webhooks with HMAC and does not keep API keys in clear, so their webhook check would fail.
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
+
+## Payment automation Phase 10a: balance chain against fake SMS — 2026-11-29 (flag BRIOFOLD_BALANCE_CHAIN_ENABLED, off)
+- Owner 2026-11-29: every wallet SMS (received, cash out, payment) shows the balance, so track the chain.
+- Done: `deviceevidence.ReadBalance`; the phone path stores each receipt's balance (with its amount) and, for
+  wallet SMS that are not a payment received (cash out, payment, send money), only balance and time (the text
+  is not stored), per phone, SIM and wallet (`0284_balance_chain.sql`, `briofold_balance_points`).
+  `briofold_balance_check`: consistent when balance = previous balance + amount. Gateway setting
+  balance_check off (default) / warn / pending, copied onto attempts; with pending, a receipt that is not
+  consistent never completes automatically (SMS, TrxID and underpaid paths) and goes to Pending
+  ('balance_check'). Pending page view "Balance warnings" (last 30 days). Flag added to set-flag.sh.
+- Evidence: Go `TestReadBalance`; `tools/testing/sql/balance-chain-test.sql` (default off, saved, real receipt
+  consistent and paid, fake breaks the chain, not paid, in Pending and in warnings, others unchanged, revoked
+  phone ignored); contract test. Applied on the Neon copy of live (no attempt changed).
+- Needs the Android app to forward the other wallet SMS (cash out, payment): it forwards only payment
+  received today, so until an app release the chain has gaps and "pending" would send too many to Pending.
+  Use "warn" until then (owner decision when enabling).

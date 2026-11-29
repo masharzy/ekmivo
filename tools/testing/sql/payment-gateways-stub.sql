@@ -32,7 +32,7 @@ INSERT INTO pg06_account_configuration(account_id,deleted_at) VALUES
 CREATE TABLE pg06_devices(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),account_id uuid NOT NULL,revoked_at timestamptz,
  permission_ok boolean NOT NULL DEFAULT true,heartbeat_at timestamptz);
 CREATE TABLE pg06_phones(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,environment text NOT NULL,public_key text,
- claimed_at timestamptz,revoked_at timestamptz,permission_ok boolean NOT NULL DEFAULT true,heartbeat_at timestamptz);
+ claimed_at timestamptz,revoked_at timestamptz,permission_ok boolean NOT NULL DEFAULT true,heartbeat_at timestamptz,deleted_at timestamptz);
 CREATE TABLE payment_intents(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  workspace_id uuid NOT NULL DEFAULT 'aaaaaaaa-0000-4000-8000-000000000001',environment text NOT NULL DEFAULT 'live',
  merchant_reference text NOT NULL DEFAULT 'order',amount_minor bigint NOT NULL DEFAULT 100000,currency char(3) NOT NULL DEFAULT 'BDT',expires_at timestamptz NOT NULL DEFAULT now()+interval '15 minutes',

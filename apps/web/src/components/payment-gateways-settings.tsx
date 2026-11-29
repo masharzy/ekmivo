@@ -153,7 +153,10 @@ function GatewayEditor({g,qrSrc,form,setForm,tab,setTab,bad,bn,canManage,busy,on
    <div className={styles.grid2}>{field("underpaid",t("Underpaid tolerance (৳)","কম পাঠানোর ছাড় (৳)"),"0")}{field("overpaid",t("Overpaid tolerance (৳)","বেশি পাঠানোর সীমা (৳)"),none)}</div>
    <label className={styles.toggle}><input type="checkbox" checked={form.pending_enabled} disabled={ro} onChange={e=>setForm({...form,pending_enabled:e.target.checked,auto_pending:e.target.checked?form.auto_pending:""})}/>{t("Send mismatches to Pending","না মিললে Pending-এ পাঠান")}</label>
    {form.pending_enabled&&field("auto_pending",t("Auto-pending above (৳)","এর বেশি হলে Pending (৳)"),t("Off","বন্ধ"))}
-   <p className={styles.hint}>{t("Payments above the auto-pending amount always wait for you in Pending.","Auto-pending অঙ্কের বেশি পেমেন্ট সবসময় Pending-এ আপনার জন্য অপেক্ষা করে।")}</p></>}
+   <p className={styles.hint}>{t("Payments above the auto-pending amount always wait for you in Pending.","Auto-pending অঙ্কের বেশি পেমেন্ট সবসময় Pending-এ আপনার জন্য অপেক্ষা করে।")}</p>
+   <label className={styles.field}>{t("Balance check (against fake SMS)","ব্যালেন্স যাচাই (জাল SMS ঠেকাতে)")}<select value={form.balance_check} disabled={ro} onChange={e=>set("balance_check",e.target.value as GatewayForm["balance_check"])}>
+    <option value="off">{t("Off","বন্ধ")}</option><option value="warn">{t("Warn only","শুধু সতর্ক করুন")}</option><option value="pending">{t("Send to Pending","Pending-এ পাঠান")}</option></select></label>
+   <p className={styles.hint}>{t("Each SMS shows the balance. If a receipt's balance is not the previous balance plus its amount, it may be fake. Needs the phone to forward every SMS from this wallet.","প্রতিটা SMS-এ ব্যালেন্স থাকে। কোনো রসিদের ব্যালেন্স আগের ব্যালেন্স + টাকার সমান না হলে সেটা জাল হতে পারে। এর জন্য ফোনকে এই wallet-এর সব SMS পাঠাতে হবে।")}</p></>}
   {tab==="availability"&&<>
    <label className={styles.toggle}><input type="checkbox" checked={form.pause_enabled} disabled={ro} onChange={e=>set("pause_enabled",e.target.checked)}/>{t("Pause payments during set hours","নির্দিষ্ট সময়ে পেমেন্ট বন্ধ রাখুন")}</label>
    {form.pause_enabled&&<div className={styles.grid2}>

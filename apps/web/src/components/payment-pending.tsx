@@ -13,7 +13,8 @@ export type PendingItem={id:string;kind:"underpaid"|"overpaid"|"ambiguous"|"exac
  source?:"sms"|"trx_id";received_amount_minor:number;expected_amount_minor:number|null;difference_minor:number|null;method:string|null;
  received_at:string|null;account_suffix:string|null;suggested_intent_id:string|null;decided_intent_id:string|null;
  decision_reason:string|null;created_at:string;decided_at:string|null;candidates:Candidate[]};
-type State="open"|"approved"|"rejected"|"unclaimed";
+type State="open"|"approved"|"rejected"|"unclaimed"|"balance";
+type BalanceWarning={id:string;method:string|null;amount_minor:number;received_at:string;account_suffix:string|null;paid:boolean};
 type Unclaimed={id:string;method:string|null;amount_minor:number;received_at:string;account_suffix:string|null;reason:string|null};
 
 export function pendingKindLabel(kind:PendingItem["kind"],bn:boolean){
@@ -37,6 +38,7 @@ export function PaymentPending({workspaceId,bn,environment,canManage}:{workspace
  const [busy,setBusy]=useState(""),[confirm,setConfirm]=useState<{id:string;action:"approve"|"reject";intent?:string}|null>(null);
  const [pick,setPick]=useState<Record<string,string>>({});
  const [q,setQ]=useState("");
+ const [warnings,setWarnings]=useState<BalanceWarning[]|null>(null);
  const [unclaimed,setUnclaimed]=useState<Unclaimed[]|null>(null),[refs,setRefs]=useState<Record<string,string>>({});
  const lock=useRef(false);
  const money=(m:number)=>"BDT "+new Intl.NumberFormat(locale,{minimumFractionDigits:2,maximumFractionDigits:2}).format(m/100);
@@ -45,6 +47,14 @@ export function PaymentPending({workspaceId,bn,environment,canManage}:{workspace
  const read=useCallback(async(signal?:AbortSignal)=>{
   setLoading(true);
   try{
+   if(state==="balance"){
+    const u=await fetch(`/api/go/workspaces/${workspaceId}/balance-warnings?environment=${env}`,{cache:"no-store",signal});
+    if(u.status===404){setOff(true);return}
+    if(!u.ok)throw Error(String(u.status));
+    const v=await u.json() as {items?:BalanceWarning[]};
+    if(!signal?.aborted){setWarnings(Array.isArray(v.items)?v.items:[]);setError("")}
+    return;
+   }
    if(state==="unclaimed"){
     const u=await fetch(`/api/go/workspaces/${workspaceId}/unclaimed-payments?environment=${env}`,{cache:"no-store",signal});
     if(u.status===404){setOff(true);return}
@@ -106,14 +116,19 @@ export function PaymentPending({workspaceId,bn,environment,canManage}:{workspace
      <input id="pending-search" value={q} maxLength={96} onChange={e=>setQ(e.target.value)} placeholder={t("Order reference or number ending…","অর্ডার রেফারেন্স বা নম্বরের শেষ অংশ…")}/></form>
     <label className="sr-only" htmlFor="pending-state">{t("Status","অবস্থা")}</label>
     <select id="pending-state" className="rc-filter" value={state} onChange={e=>{setState(e.target.value as State);setConfirm(null)}}>
-     <option value="open">{t("To decide","সিদ্ধান্ত বাকি")}</option><option value="approved">{t("Accepted","গ্রহণ করা")}</option><option value="rejected">{t("Rejected","বাতিল")}</option><option value="unclaimed">{t("Unclaimed money","দাবিহীন টাকা")}</option></select>
+     <option value="open">{t("To decide","সিদ্ধান্ত বাকি")}</option><option value="approved">{t("Accepted","গ্রহণ করা")}</option><option value="rejected">{t("Rejected","বাতিল")}</option><option value="unclaimed">{t("Unclaimed money","দাবিহীন টাকা")}</option><option value="balance">{t("Balance warnings","ব্যালেন্স সতর্কতা")}</option></select>
    </div>
    {off&&<div className="opw-empty"><strong>{t("Payment automation is off","পেমেন্ট অটোমেশন চালু নেই")}</strong></div>}
    {error&&<div className="opw-error" role="alert">{error} <button type="button" onClick={()=>void read()}>{t("Retry","আবার চেষ্টা")}</button></div>}
    {!off&&state==="unclaimed"&&<UnclaimedTable rows={unclaimed} loading={loading} bn={bn} canManage={canManage} busy={busy} refs={refs} setRefs={setRefs}
      confirm={confirm?.id??""} onAsk={id=>setConfirm({id,action:"approve"})} onCancel={()=>setConfirm(null)} onAttach={id=>void attach(id)} money={money} when={when}/>}
-   {!off&&state!=="unclaimed"&&<div className="opw-list-head"><div><span>{new Intl.NumberFormat(locale).format(rows.length)} {t("payments","টা পেমেন্ট")}</span></div></div>}
-   {!off&&state!=="unclaimed"&&(loading&&!items?<div className="opw-empty" role="status"><strong>{t("Loading…","লোড হচ্ছে…")}</strong></div>
+   {!off&&state==="balance"&&(loading&&!warnings?<div className="opw-empty" role="status"><strong>{t("Loading…","লোড হচ্ছে…")}</strong></div>
+    :warnings&&warnings.length===0?<div className="opw-empty"><strong>{t("No balance warnings","কোনো ব্যালেন্স সতর্কতা নেই")}</strong><p>{t("Receipts whose balance does not follow the previous SMS appear here (last 30 days).","যে রসিদের ব্যালেন্স আগের SMS-এর সাথে মেলে না, তা এখানে দেখা যায় (গত ৩০ দিন)।")}</p></div>
+    :warnings&&<div className="opw-scroll rc-scroll" data-testid="balance-warnings"><table><thead><tr><th scope="col">{t("Number","নম্বর")}</th><th scope="col">{t("Received","এসেছে")}</th><th scope="col">{t("Status","অবস্থা")}</th><th scope="col" className="opw-num">{t("Amount","পরিমাণ")}</th></tr></thead>
+     <tbody>{warnings.map(w=><tr key={w.id}><td><span className="opw-reference">{(w.method??"").toUpperCase()}{w.account_suffix?" · …"+w.account_suffix:""}</span></td><td className="rc-when">{when(w.received_at)}</td>
+      <td><span className="opw-status ekv3-status" data-tone={w.paid?"danger":"warning"}>{w.paid?t("Paid — check your account","পরিশোধিত — অ্যাকাউন্ট দেখুন"):t("Not paid","পরিশোধিত নয়")}</span></td><td className="opw-num">{money(w.amount_minor)}</td></tr>)}</tbody></table></div>)}
+   {!off&&state!=="unclaimed"&&state!=="balance"&&<div className="opw-list-head"><div><span>{new Intl.NumberFormat(locale).format(rows.length)} {t("payments","টা পেমেন্ট")}</span></div></div>}
+   {!off&&state!=="unclaimed"&&state!=="balance"&&(loading&&!items?<div className="opw-empty" role="status"><strong>{t("Loading…","লোড হচ্ছে…")}</strong></div>
    :items&&rows.length===0?<div className="opw-empty"><strong>{q?t("No matching payments","মিল পাওয়া যায়নি"):state==="open"?t("Nothing to decide","সিদ্ধান্তের কিছু নেই"):t("None yet","এখনো নেই")}</strong></div>
    :items&&<div className="opw-scroll rc-scroll"><table>
     <thead><tr><th scope="col">{t("Why","কারণ")}</th><th scope="col">{t("Order","অর্ডার")}</th><th scope="col">{t("Received","এসেছে")}</th>
