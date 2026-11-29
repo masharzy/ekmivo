@@ -69,6 +69,7 @@ type Session struct {
 	SuccessURL  string
 	FailURL     string
 	CancelURL   string
+	IPNURL      string // server-to-server notice (optional)
 	ProductName string
 }
 
@@ -80,6 +81,9 @@ func (c *Client) Start(ctx context.Context, s Session) (string, error) {
 		"cus_name": {"Customer"}, "cus_email": {"customer@example.com"}, "cus_add1": {"N/A"}, "cus_city": {"Dhaka"},
 		"cus_country": {"Bangladesh"}, "cus_phone": {"01700000000"}, "shipping_method": {"NO"}, "num_of_item": {"1"},
 		"product_name": {s.ProductName}, "product_category": {"general"}, "product_profile": {"general"},
+	}
+	if s.IPNURL != "" {
+		f.Set("ipn_url", s.IPNURL)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Base+"/gwprocess/v4/api.php", strings.NewReader(f.Encode()))
 	if err != nil {

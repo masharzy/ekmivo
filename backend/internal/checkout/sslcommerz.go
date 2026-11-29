@@ -20,7 +20,7 @@ import (
 // pays on SSLCommerz's hosted page (cards, banks, wallets); SSLCommerz posts the customer's browser
 // back to us and we validate the payment with SSLCommerz before the database decides (0285 rule).
 //
-//	POST /v1/public/api-gateways/sslcommerz/{result}/{token}/{gatewayID}   result = success|fail|cancel
+//	POST /v1/public/api-gateways/sslcommerz/{result}/{token}/{gatewayID}   result = success|fail|cancel|ipn
 
 var sslTranPattern = regexp.MustCompile(`^BF[0-9a-f]{18}$`)
 
@@ -56,7 +56,7 @@ func (s *Service) startSSLCommerz(ctx context.Context, w http.ResponseWriter, r 
 		return
 	}
 	page, err := newSSLCommerz(cred).Start(ctx, sslcommerzapi.Session{TranID: tran, Amount: formatTaka(c.PayableMinor),
-		SuccessURL: back + "success" + tail, FailURL: back + "fail" + tail, CancelURL: back + "cancel" + tail, ProductName: name})
+		SuccessURL: back + "success" + tail, FailURL: back + "fail" + tail, CancelURL: back + "cancel" + tail, IPNURL: back + "ipn" + tail, ProductName: name})
 	if err != nil {
 		fail(w, 502, "GATEWAY_UNAVAILABLE")
 		return
@@ -73,7 +73,8 @@ func (s *Service) HandleSSLCommerzReturn(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, publicWebBase(), http.StatusSeeOther)
 		return
 	}
-	if result != "success" {
+	ipn := result == "ipn" // SSLCommerz's server notice (Phase 12e): same check, answers instead of redirecting
+	if result != "success" && !ipn {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
@@ -90,6 +91,10 @@ func (s *Service) HandleSSLCommerzReturn(w http.ResponseWriter, r *http.Request)
 				}
 			}
 		}
+	}
+	if ipn {
+		write(w, 200, map[string]any{"ok": true})
+		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
