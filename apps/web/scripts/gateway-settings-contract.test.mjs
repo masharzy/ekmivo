@@ -73,3 +73,12 @@ test("gateway QR: binary proxies, upload in the editor, shown on checkout",()=>{
  assert.match(web("components/payment-gateways-settings.tsx"),/<GatewayQR g=\{g\} src=\{qrSrc\}/);
  assert.match(web("components/checkout-gateway-notes.tsx"),/a\.has_qr&&token&&/);
 });
+
+test("bank gateways: account tab, receipt flow on the checkout",()=>{
+ const page=web("components/payment-gateways-settings.tsx"),notes=web("components/checkout-gateway-notes.tsx");
+ assert.match(page,/\["bank",t\("Bank account"/);
+ assert.match(page,/gateways\/\$\{g\.id\}\/bank/);
+ assert.match(notes,/export function GatewayBankNotes/);
+ assert.match(notes,/\{proof\}/,"receipt upload comes with the bank details");
+ assert.match(web("app/api/go/[...path]/route.ts"),/\|delete\|bank\)/);
+});

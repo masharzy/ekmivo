@@ -11,8 +11,9 @@ test("receipt upload in every theme, above the cancel button; no TrxID box",()=>
  assert.ok(!panel.includes('aria-label="Transaction ID"'),"no TrxID box");
  assert.match(panel,/type="file"/);
  const page=src("components/checkout-experience.tsx");
- assert.equal(page.split('skin="themed"').length-1,2);
- assert.equal(page.split('skin="gateway"').length-1,1);
+ // waiting/expired panels plus, since Phase 8a, one under the bank transfer details on the pick step
+ assert.equal(page.split('skin="themed"').length-1,3);
+ assert.equal(page.split('skin="gateway"').length-1,2);
 });
 test("editor preview: upload sample in all waiting screens, 4-minute timer, real desktop width",()=>{
  const pv=src("lib/checkout-preview.ts");

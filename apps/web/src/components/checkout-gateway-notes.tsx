@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,type ReactNode} from "react";
 import {parseCheckoutGateways,lineRows,sendInstruction,unavailableNote,type CheckoutGateways,type CheckoutGateway,type CheckoutLines} from "../lib/checkout-gateways";
 import styles from "./checkout-gateway-notes.module.css";
 export type NotesSkin="themed"|"gateway"|"classic";
@@ -51,4 +51,33 @@ function Lines({lines,bn}:{lines:CheckoutLines;bn:boolean}){
  const rows=lineRows(lines,bn);
  if(!rows.length)return null;
  return <dl className={styles.lines} aria-label={bn?"টাকার হিসাব":"Amount breakdown"}>{rows.map(r=><div key={r.key} className={`${styles.row}${r.key==="payable"?" "+styles.pay:""}`}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}</dl>;
+}
+
+// Phase 8a: bank transfer (owner 2026-11-29: receipt upload, the shop confirms in Receipts). Shown on the
+// pick step under the wallets when the shop has an open bank gateway; the receipt panel comes with it.
+export function GatewayBankNotes({data,bn,look:skin,proof}:{data:CheckoutGateways|null;bn:boolean;look:NotesSkin;proof:ReactNode}){
+ const banks=data?.banks??[];
+ const [open,setOpen]=useState(false);
+ if(!banks.length)return null;
+ const t=(en:string,b:string)=>bn?b:en;
+ return <div className={styles.notes} data-skin={skin} data-testid="checkout-bank-notes">
+  <button type="button" className={styles.bankToggle} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{t("Pay by bank transfer","ব্যাংক ট্রান্সফারে পরিশোধ")}</button>
+  {open&&<>{banks.map(b=><dl key={b.gateway_id} className={styles.lines} aria-label={b.bank.bank_name}>
+   <div className={`${styles.row} ${styles.pay}`}><dt>{b.display_name||b.bank.bank_name}</dt><dd>{b.bank.bank_name}</dd></div>
+   <div className={styles.row}><dt>{t("Account name","অ্যাকাউন্টের নাম")}</dt><dd>{b.bank.account_name}</dd></div>
+   <div className={styles.row}><dt>{t("Account number","অ্যাকাউন্ট নম্বর")}</dt><dd><CopyValue value={b.bank.account_number} bn={bn}/></dd></div>
+   {b.bank.branch&&<div className={styles.row}><dt>{t("Branch","শাখা")}</dt><dd>{b.bank.branch}</dd></div>}
+   {b.bank.routing_number&&<div className={styles.row}><dt>{t("Routing number","রাউটিং নম্বর")}</dt><dd>{b.bank.routing_number}</dd></div>}
+   {b.bank.swift&&<div className={styles.row}><dt>SWIFT</dt><dd>{b.bank.swift}</dd></div>}
+   {lineRows(b.lines,bn).filter(r=>r.key!=="payable").map(r=><div key={r.key} className={styles.row}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
+   <div className={`${styles.row} ${styles.pay}`}><dt>{t("Send exactly","ঠিক এই অঙ্ক পাঠান")}</dt><dd>৳{new Intl.NumberFormat("en-BD",{maximumFractionDigits:2}).format(b.lines.payable_minor/100)}</dd></div>
+  </dl>)}
+  <p className={styles.tip}>{t("After the transfer, upload the receipt below. The shop checks it and confirms your payment.","ট্রান্সফারের পর নিচে রসিদ আপলোড করুন। দোকান যাচাই করে আপনার পেমেন্ট নিশ্চিত করবে।")}</p>
+  {proof}</>}
+ </div>;
+}
+
+function CopyValue({value,bn}:{value:string;bn:boolean}){
+ const [done,setDone]=useState(false);
+ return <span className={styles.copy}>{value}<button type="button" onClick={()=>void navigator.clipboard.writeText(value).then(()=>setDone(true)).catch(()=>{})}>{done?(bn?"কপি হয়েছে":"Copied"):(bn?"কপি":"Copy")}</button></span>;
 }

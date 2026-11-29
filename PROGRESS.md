@@ -836,3 +836,17 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   bKash/Nagad (the only ones we have). The server sends the new wallets only with the flag on.
 - Evidence: contract test (13 wallets, neutral colours, animation rule) + existing checkout contract tests.
 - Open: brand colours for the new wallets (owner to approve), TallyPay/DGEPay logos.
+## Payment automation Phase 8a: bank gateways with receipt upload — 2026-11-29 (same flag)
+- Owner decision 2026-11-29: start banks the Paymently way without bank SMS: the checkout shows the shop's
+  bank account and amount, the customer pays and uploads a receipt, the shop accepts it in Receipts
+  (shop-confirmed, never SMS-verified). Automatic matching from bank SMS (unique amount) waits for real samples.
+- Done: `0283_bank_gateways.sql` (15 bank providers incl. "Other bank", `briofold_gateway_bank`, bank details
+  in gateway JSON, `banks` in checkout data: active, open, within min/max, details filled in, only while the
+  checkout is open). Go `POST /gateways/{id}/bank`. Dashboard: "Bank account" tab (bank gateways show General,
+  Bank account, Availability). Checkout: "Pay by bank transfer" under the wallets in every layout, with
+  account name, number (copy), branch, routing, SWIFT, lines, "send exactly" and the receipt panel.
+- Evidence: `tools/testing/sql/bank-gateway-test.sql` (15 banks, not offered without details, invalid details,
+  wallet gateway refused, details shown, charge line, max, paid checkout, other bank name); contract tests
+  (bank tab, receipt with bank details, proxy). Applied on the Neon copy of live.
+- Note: the bank account is stored as plain text (it is the shop's own public receiving account shown on
+  every checkout), unlike phone numbers which are encrypted.

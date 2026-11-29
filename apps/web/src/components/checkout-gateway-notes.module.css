@@ -27,3 +27,6 @@
 :global(.bk) .notes[data-skin=gateway] .warn,:global(.ng) .notes[data-skin=gateway] .warn{color:#fff;text-decoration:underline;text-underline-offset:3px}
 /* Gateway QR (Phase 6c): a white tile in every theme so wallet apps can scan it. */
 .qr{margin:0;display:grid;justify-items:start;gap:6px}.qr img{width:168px;height:168px;object-fit:contain;background:#fff;padding:8px;border-radius:10px;border:1px solid rgba(0,0,0,.08)}
+/* Phase 8a bank transfer: a plain toggle and a copy button in the theme's colours. */
+.bankToggle{font:inherit;font-weight:600;font-size:14px;text-align:left;background:none;border:0;padding:6px 0;cursor:pointer;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.copy{display:inline-flex;gap:8px;align-items:center}.copy button{font:inherit;font-size:12px;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;padding:1px 8px;cursor:pointer;opacity:.8}
