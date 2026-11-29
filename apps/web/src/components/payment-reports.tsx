@@ -87,7 +87,10 @@ function exportReport(report:Report,period:Filters,scope:"all"|"summary"="all"){
   ...report.customers.map(r=>["customer",r.customer_id,r.name||r.reference,"",r.amount_minor,r.payment_count,"","","BDT"] as (string|number)[]),
   ...report.refunds.map(r=>["refund","",r.status,r.status,r.amount_minor,r.request_count,"","","BDT"] as (string|number)[]),
   ...report.daily.map(r=>["daily",r.day,r.day+" UTC","",r.amount_minor,"","","","BDT"] as (string|number)[]),
-  ["statement","merchant_import","","imported",report.statement_links.amount_minor,report.statement_links.count,"","","BDT"]
+  ["statement","merchant_import","","imported",report.statement_links.amount_minor,report.statement_links.count,"","","BDT"],
+  // Phase 12a: gateway rows when the report carries them (flag on); the USD total goes in its own row.
+  ...(gatewayReportRows((report as unknown as {gateways?:unknown}).gateways,false)??[]).flatMap(r=>[["gateway",r.key,r.name,r.way,r.amount_minor,r.payments,"","","BDT"] as (string|number)[],
+   ...(r.provider_amount!==null?[["gateway_foreign",r.key,r.name,r.way,r.provider_amount,r.payments,"","",r.currency] as (string|number)[]]:[])])
  ];
  const exportRows=scope==="summary"?rows.filter((row,index)=>index===0||row[0]==="summary"):rows;
  const csv="\uFEFF"+exportRows.map(row=>row.map(escapeCSV).join(",")).join("\r\n")+"\r\n";

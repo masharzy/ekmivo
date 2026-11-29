@@ -866,6 +866,14 @@ Owner decision 2026-11-14: daily AI summary is shown in the dashboard only (no e
   Plugins that verify on return (verify-payment) work. Also to check at deploy: the VPS proxy must pass
   `/api/*` on api.briofold.tech to the Go API.
 
+## Payment automation Phase 12d: checkout FAQ, report export, editor preview — 2026-11-30 (flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED, off)
+Owner asleep 2026-11-30 01:18: "choose what you think best and keep going". Paymently's Brand settings have Themes (Briofold already has 10) and an FAQ; this adds the FAQ.
+- Checkout theme settings gain an optional `faq` (up to 8; question one line ≤120, answer ≤600 with line breaks, no other keys; older settings without it stay valid). No migration: the theme body is stored as JSON and passed to the checkout as before.
+- Editor: "Questions customers ask" card only when the flag is on (server prop); empty rows are dropped on save. Editor preview shows the FAQ on the pay step (text set with textContent, not HTML).
+- Checkout: questions under the payment form in all three layouts, only when Go answers the gateways request (flag on) and the shop added some.
+- Reports CSV export includes the Gateways rows (Taka, plus a USD row for USD gateways).
+- Evidence: contract test (validation edge cases, flag gating, three layouts, CSV rows), preview script still parses. No screenshots (needs a running app with the flag on).
+
 ## Payment automation Phase 12c: store plugins (PHP SDK, WHMCS, Tutor LMS) — 2026-11-30
 Owner 2026-11-30: of Paymently's 13 plugins only the popular ones now: WordPress/WooCommerce (exists), WHMCS, Tutor LMS. Owner's idea: reuse existing plugins with our name; licences checked (PipraPay WHMCS MIT, UddoktaPay Tutor LMS MIT; several others have no licence and cannot be copied).
 - `integrations/php-sdk/Briofold.php`: dependency-free SDK (create BDT checkout, verify webhook signature/time/scope for payment.verified and payment.confirmed, read the payment or checkout back before marking paid, paisa without floats). `php integrations/php-sdk/sdk-test.php`: 12 checks pass against a fake API.

@@ -135,6 +135,7 @@ test("gateway report: rows from SMS, API and receipts, totals, tab only with dat
  assert.deepEqual(gatewayReportTotal(rows),{payments:8,amount_minor:475000});
  const page=web("components/payment-reports.tsx");
  assert.match(page,/\(gatewayRows\?gatewaySections:sections\)/);
+ assert.match(page,/\["gateway",r\.key,r\.name,r\.way,r\.amount_minor/,"gateway rows in the CSV export");
 });
 
 test("confirmed webhook: opt-in switch per endpoint, proxied",()=>{
@@ -142,4 +143,21 @@ test("confirmed webhook: opt-in switch per endpoint, proxied",()=>{
  assert.match(page,/gateway-webhooks\/\$\{e\.id\}\/confirmed/);
  assert.match(page,/JSON\.stringify\(\{confirmed_events:on\}\)/);
  assert.match(web("app/api/go/[...path]/route.ts"),/\|gateway-webhooks\(\?:\\\/\[0-9a-f-\]\{36\}\\\/confirmed\)\?\)/);
+});
+
+test("checkout FAQ: optional, validated, editor and checkout behind the flag",async()=>{
+ const {validCheckoutTheme,validCheckoutFaq,defaultCheckoutTheme}=await import("../src/lib/checkout-theme.ts");
+ const base=defaultCheckoutTheme("Shop");
+ assert.ok(validCheckoutTheme(base),"older settings without faq stay valid");
+ assert.ok(validCheckoutTheme({...base,faq:[{q:"How long?",a:"Usually a minute.\nSometimes five."}]}));
+ assert.ok(!validCheckoutFaq([{q:"",a:"x"}]),"empty question");
+ assert.ok(!validCheckoutFaq([{q:"a\nb",a:"x"}]),"question is one line");
+ assert.ok(!validCheckoutFaq([{q:"q",a:"x",html:"<b>"}]),"no extra keys");
+ assert.ok(!validCheckoutFaq(Array.from({length:9},()=>({q:"q",a:"a"}))),"at most 8");
+ assert.ok(!validCheckoutFaq([{q:"q".repeat(121),a:"a"}]),"question length");
+ assert.match(web("components/dashboard-content.tsx"),/faqEnabled=\{process\.env\.BRIOFOLD_PAYMENT_GATEWAYS_ENABLED==="true"\}/);
+ assert.match(web("components/checkout-themes.tsx"),/\{faqEnabled&&<CheckoutFaqEditor/);
+ const page=web("components/checkout-experience.tsx");
+ assert.equal(page.split("<CheckoutFaq ").length-1,3,"every layout");
+ assert.match(web("components/checkout-gateway-notes.tsx"),/if\(!data\|\|!faq\?\.length\)return null/);
 });
