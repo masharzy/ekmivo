@@ -21,6 +21,9 @@ func TestAPICredentialsSealedPerGateway(t *testing.T) {
 	if _, _, ok := validAPICredentials("nagad_api", []byte(`{"merchant_id":"1"}`)); ok {
 		t.Fatal("Nagad credentials without keys accepted")
 	}
+	if _, sb, ok := validAPICredentials("sslcommerz_api", []byte(`{"store_id":"shop1","store_password":"pw","sandbox":true}`)); !ok || !sb {
+		t.Fatal("valid SSLCommerz credentials refused")
+	}
 	if _, _, ok := validAPICredentials("bkash", []byte(`{}`)); ok {
 		t.Fatal("wallet provider accepted as API")
 	}
@@ -69,5 +72,17 @@ func TestCustomerIPv4(t *testing.T) {
 	r.Header.Set("X-Forwarded-For", "2001:db8::1")
 	if customerIPv4(r) != "198.51.100.4" {
 		t.Fatal(customerIPv4(r))
+	}
+}
+
+func TestSSLCommerzReturnWhileFlagOff(t *testing.T) {
+	t.Setenv("BRIOFOLD_PAYMENT_GATEWAYS_ENABLED", "false")
+	rec := httptest.NewRecorder()
+	(&Service{}).HandleSSLCommerzReturn(rec, httptest.NewRequest("POST", "/v1/public/api-gateways/sslcommerz/success/x/y", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != publicWebBase() {
+		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if sslTranPattern.MatchString("BF0123") || !sslTranPattern.MatchString("BF0123456789abcdef01") {
+		t.Fatal("transaction id pattern")
 	}
 }

@@ -42,3 +42,16 @@ SELECT briofold_api_payment_start(md5('ng-tok')||md5('ng-tok2'),(SELECT (j->>'id
 SELECT pg_temp.ok(briofold_api_payment_finish('nagad_api','NGREF0001','Completed',50000,NULL)->>'result'='completed','Nagad completed');
 SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('ng-int')::uuid)='completed','Nagad checkout paid');
 SELECT 'nagad api 0286: all checks passed' AS result;
+-- 0287 SSLCommerz
+CREATE TEMP TABLE sc AS SELECT briofold_gateway_save('aaaaaaaa-0000-4000-8000-000000000001','live',NULL,'{"provider":"sslcommerz_api","type":"api"}',NULL) j;
+SELECT pg_temp.ok(briofold_gateway_api_provider('aaaaaaaa-0000-4000-8000-000000000001','live',(SELECT (j->>'id')::uuid FROM sc))='sslcommerz_api','SSLCommerz is an API gateway');
+INSERT INTO payment_intents(id,merchant_reference,amount_minor,expires_at) VALUES(md5('sc-int')::uuid,'SC-1',75000,now()+interval '1 hour');
+INSERT INTO pg05_checkout_tokens VALUES(md5('sc-tok')||md5('sc-tok2'),'aaaaaaaa-0000-4000-8000-000000000001','live',md5('sc-int')::uuid);
+UPDATE sc SET j=briofold_gateway_api_set('aaaaaaaa-0000-4000-8000-000000000001','live',(j->>'id')::uuid,decode(repeat('ef',50),'hex'),true);
+SELECT briofold_api_payment_start(md5('sc-tok')||md5('sc-tok2'),(SELECT (j->>'id')::uuid FROM sc),'BF0123456789abcdef01',75000);
+SELECT pg_temp.ok(briofold_api_payment_finish('sslcommerz_api','BF0123456789abcdef01','Failed',75000,NULL)->>'result'='failed','declined card is not a payment');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('sc-int')::uuid)<>'completed','still open after a decline');
+SELECT briofold_api_payment_start(md5('sc-tok')||md5('sc-tok2'),(SELECT (j->>'id')::uuid FROM sc),'BF0123456789abcdef02',75000);
+SELECT pg_temp.ok(briofold_api_payment_finish('sslcommerz_api','BF0123456789abcdef02','Completed',75000,repeat('a',64))->>'result'='completed','second try paid');
+SELECT pg_temp.ok(pg05_intent_state('aaaaaaaa-0000-4000-8000-000000000001','live',md5('sc-int')::uuid)='completed','SSLCommerz checkout paid');
+SELECT 'sslcommerz 0287: all checks passed' AS result;

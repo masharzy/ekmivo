@@ -19,6 +19,7 @@ import (
 	"github.com/masharzy/briofold/backend/internal/bkashapi"
 	"github.com/masharzy/briofold/backend/internal/deviceevidence"
 	"github.com/masharzy/briofold/backend/internal/nagadapi"
+	"github.com/masharzy/briofold/backend/internal/sslcommerzapi"
 )
 
 // API gateways (payment automation Phase 11a, flag BRIOFOLD_PAYMENT_GATEWAYS_ENABLED),
@@ -73,6 +74,13 @@ func validAPICredentials(provider string, raw json.RawMessage) ([]byte, bool, bo
 	switch provider {
 	case "bkash_api":
 		var c bkashapi.Credentials
+		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
+			return nil, false, false
+		}
+		out, _ := json.Marshal(c)
+		return out, c.Sandbox, true
+	case "sslcommerz_api":
+		var c sslcommerzapi.Credentials
 		if json.Unmarshal(raw, &c) != nil || !c.Valid() {
 			return nil, false, false
 		}
@@ -142,7 +150,7 @@ func (s *Service) loadAPICheckout(r *http.Request, token, gateway string) (*apiC
 		return nil, err
 	}
 	var c apiCheckout
-	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &c) != nil || (c.Provider != "bkash_api" && c.Provider != "nagad_api") {
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &c) != nil || (c.Provider != "bkash_api" && c.Provider != "nagad_api" && c.Provider != "sslcommerz_api") {
 		return nil, errors.New("not found")
 	}
 	c.pool = pool
@@ -170,8 +178,12 @@ func (s *Service) HandlePublicAPIStart(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if c.Provider == "nagad_api" {
+	switch c.Provider {
+	case "nagad_api":
 		s.startNagad(ctx, w, r, c, token, gateway)
+		return
+	case "sslcommerz_api":
+		s.startSSLCommerz(ctx, w, r, c, token, gateway)
 		return
 	}
 	cred, err := s.openAPICredentials(c.WorkspaceID, c.Environment, gateway, c.Sealed)

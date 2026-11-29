@@ -96,9 +96,10 @@ test("API gateways: write-only credentials, bKash start on the checkout",()=>{
  assert.match(page,/gateways\/\$\{g\.id\}\/api/);
  assert.match(page,/type=\{x\.secret\?"password":"text"\}/,"secrets are masked");
  assert.match(page,/nagad_api:\[\{key:"merchant_id"/,"Nagad fields");
+ assert.match(page,/sslcommerz_api:\[\{key:"store_id"/,"SSLCommerz fields");
  assert.doesNotMatch(page,/g\.api\??\.(password|app_secret)/,"secrets never read back");
  assert.match(notes,/export function GatewayApiPay/);
  const start=web("app/api/checkout/[token]/api/[gateway]/route.ts");
- assert.match(start,/bka\\\.sh\|mynagad\\\.com/,"only bKash and Nagad pages are followed");
+ assert.match(start,/bka\\\.sh\|mynagad\\\.com\|sslcommerz\\\.com/,"only bKash, Nagad and SSLCommerz pages are followed");
  assert.match(web("app/api/go/[...path]/route.ts"),/\|bank\|api\)/);
 });
